@@ -71,6 +71,10 @@ export const deleteGame = __.invokeDeleteGame;
 export const renameGame = __.invokeRenameGame;
 /** 复制游戏 */
 export const duplicateGame = __.invokeDuplicateGame;
+/** 生成启动脚本 */
+export const generateGameLaunchScript = __.invokeGenerateGameLaunchScript;
+/** 导出整合包 */
+export const exportGameModpack = __.invokeExportGameModpack;
 /** 更新游戏信息 */
 export const updateGame = __.invokeUpdateGame;
 /** 校验游戏完整性 （基于版本 JSON，deep 时对资源做 SHA1 全量校验） */

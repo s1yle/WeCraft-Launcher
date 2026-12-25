@@ -39,6 +39,8 @@ pub use crate::launch::{
     front_get_launch_status, front_get_launch_status_by_key, front_launch_game,
     front_stop_game, front_update_launch_config, init_launch_manager,
 };
+pub use crate::launch::script::generate_game_launch_script;
+pub use crate::game::export::export_game_modpack;
 pub use crate::window::{load_window_position, save_window_position};
 
 pub use download::{
@@ -271,6 +273,8 @@ pub fn run() {
             remove_game_folder,
             duplicate_game,
             validate_game,
+            generate_game_launch_script,
+            export_game_modpack,
             // 游戏设置相关命令
             get_game_settings,
             update_game_settings,

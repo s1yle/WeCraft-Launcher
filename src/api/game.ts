@@ -1,7 +1,7 @@
 import { InvokeOptions } from "@tauri-apps/api/core";
 import { invokeRust } from "./client";
 import { logger } from "@/helper/logger";
-import type { Game, GameSettings, GameValidation } from "./types/game";
+import type { ExportModpackResult, Game, GameSettings, GameValidation } from "./types/game";
 
 /**
  * 获取游戏的游戏设置
@@ -296,4 +296,21 @@ export const invokeRemoveGameFolder = async (
 ): Promise<GameFolder[]> => {
   logger.info('移除游戏文件夹', { path });
   return await invokeRust('remove_game_folder', { path }, options);
+};
+
+export const invokeGenerateGameLaunchScript = async (
+  gameName: string,
+  options?: InvokeOptions
+): Promise<string> => {
+  logger.info('生成启动脚本', { gameName });
+  return await invokeRust('generate_game_launch_script', { gameName }, options);
+};
+
+export const invokeExportGameModpack = async (
+  gameName: string,
+  outputPath: string,
+  options?: InvokeOptions
+): Promise<ExportModpackResult> => {
+  logger.info('导出整合包', { gameName, outputPath });
+  return await invokeRust('export_game_modpack', { gameName, outputPath }, options);
 };

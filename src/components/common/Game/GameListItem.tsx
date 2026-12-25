@@ -4,6 +4,7 @@ import { Game, ModLoaderType } from '@/helper/rustInvoke'
 import {
   Settings,
   Trash2,
+  Copy,
   FolderOpen,
   Edit3,
   Gamepad2,
@@ -51,6 +52,7 @@ const GameListItem = ({
   isFavorite = false,
   onSelect,
   onDelete,
+  onDuplicate,
   onOpenFolder,
   onRename,
   onSettings,
@@ -80,6 +82,7 @@ const GameListItem = ({
     switch (id) {
       case 'settings': onSettings?.(); break;
       case 'rename': onRename?.(); break;
+      case 'duplicate': onDuplicate?.(); break;
       case 'delete': onDelete?.(); break;
       case 'openFolder': onOpenFolder?.(); break;
     }
@@ -89,6 +92,7 @@ const GameListItem = ({
     { id: 'settings', label: '游戏管理', icon: Settings },
     { id: 'divider1', label: '', divider: true },
     { id: 'rename', label: '重命名', icon: Edit3 },
+    ...(onDuplicate ? [{ id: 'duplicate', label: '复制游戏', icon: Copy }] : []),
     { id: 'delete', label: '删除', icon: Trash2, danger: true },
     { id: 'divider2', label: '', divider: true },
     { id: 'openFolder', label: '打开所在文件夹', icon: FolderOpen },

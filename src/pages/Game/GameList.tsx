@@ -9,6 +9,7 @@ import { Heart, Puzzle, Box, Archive, AlertTriangle, LucideIcon } from 'lucide-r
 import { confirm } from '@tauri-apps/plugin-dialog';
 
 import { useGameStore } from '../../stores/gameStore';
+import { runDuplicateGameFlow, runRenameGameFlow } from '@/router/contextMenuConfigs';
 import { openFolder } from '../../helper/rustInvoke';
 import { useSafeNavigate } from '../../router/navigation';
 import { GameListItem, EmptyState, useNotification, Skeleton, Page, PageSection } from '../../components/common';
@@ -205,7 +206,8 @@ const GameList: React.FC = () => {
                       selected={game.id === selectedGameId}
                       isFavorite={isFavorite(game.id)}
                       onSelect={() => handleSelect(game.id)}
-                      onRename={() => { }}
+                      onRename={() => { void runRenameGameFlow(game); }}
+                      onDuplicate={() => { void runDuplicateGameFlow(game); }}
                       onDelete={() => handleDelete(game.id, game.name)}
                       onOpenFolder={() => handleOpenFolder(game.path)}
                       onSettings={() => safeNavigate(`/game-manage/${game.id}/game-settings`)}

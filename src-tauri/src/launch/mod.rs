@@ -26,6 +26,7 @@ use tauri::Manager;
 mod args;
 pub mod command;
 mod log;
+pub mod script;
 mod window;
 pub use command::*;
 pub use log::{GameLogResult, LogLevel, LogLine};

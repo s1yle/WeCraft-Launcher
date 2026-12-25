@@ -14,6 +14,7 @@ import {
   Map,
   FolderSearch,
   Edit3,
+  Copy,
   Trash2,
   FileDown,
   UserPlus,
@@ -26,6 +27,7 @@ import BlockIcon from '@/components/common/BlockIcon';
 import { SkinAvatar } from '@/components/common';
 import { UI_BLOCK_ICONS } from '@/utils/iconFactory';
 import { handleRefreshGames, handleAddGameFolder, handleSelectGameFolder } from './actionHandler';
+import { executeGameMenuAction } from './contextMenuConfigs';
 import { useGameStore } from '@/stores/gameStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useAccountSelectionStore } from '@/stores/accountSelectionStore';
@@ -159,14 +161,14 @@ export const routes: RouteConfig[] = [
           path: '/game-manage',
           group: SidebarGroup.GAME,
           children: [
-            { id: 'ctx-version', type: 'action' as const, title: '版本目录', titleI18nKey: 'gameManage.browseVersionDir', icon: <FolderOpen className="w-4 h-4" />, group: SidebarGroup.GAME },
-            { id: 'ctx-mods', type: 'action' as const, title: '模组文件夹', titleI18nKey: 'gameManage.browseModsDir', icon: <Puzzle className="w-4 h-4" />, group: SidebarGroup.GAME },
-            { id: 'ctx-resourcepacks', type: 'action' as const, title: '材质包文件夹', titleI18nKey: 'gameManage.browseResourcePacksDir', icon: <PackageOpen className="w-4 h-4" />, group: SidebarGroup.GAME },
-            { id: 'ctx-saves', type: 'action' as const, title: '世界文件夹', titleI18nKey: 'gameManage.browseSavesDir', icon: <Map className="w-4 h-4" />, group: SidebarGroup.GAME },
-            { id: 'ctx-shaders', type: 'action' as const, title: '光影文件夹', titleI18nKey: 'gameManage.browseShadersDir', icon: <FolderSearch className="w-4 h-4" />, group: SidebarGroup.GAME },
-            { id: 'ctx-screenshots', type: 'action' as const, title: '截图文件夹', titleI18nKey: 'gameManage.browseScreenshotsDir', icon: <FolderSearch className="w-4 h-4" />, group: SidebarGroup.GAME },
-            { id: 'ctx-config', type: 'action' as const, title: '配置文件夹', titleI18nKey: 'gameManage.browseConfigDir', icon: <FolderSearch className="w-4 h-4" />, group: SidebarGroup.GAME },
-            { id: 'ctx-logs', type: 'action' as const, title: '日志文件夹', titleI18nKey: 'gameManage.browseLogsDir', icon: <FolderSearch className="w-4 h-4" />, group: SidebarGroup.GAME },
+            { id: 'ctx-version', type: 'action' as const, title: '版本目录', titleI18nKey: 'gameManage.browseVersionDir', icon: <FolderOpen className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-version'); } },
+            { id: 'ctx-mods', type: 'action' as const, title: '模组文件夹', titleI18nKey: 'gameManage.browseModsDir', icon: <Puzzle className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-mods'); } },
+            { id: 'ctx-resourcepacks', type: 'action' as const, title: '材质包文件夹', titleI18nKey: 'gameManage.browseResourcePacksDir', icon: <PackageOpen className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-resourcepacks'); } },
+            { id: 'ctx-saves', type: 'action' as const, title: '世界文件夹', titleI18nKey: 'gameManage.browseSavesDir', icon: <Map className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-saves'); } },
+            { id: 'ctx-shaders', type: 'action' as const, title: '光影文件夹', titleI18nKey: 'gameManage.browseShadersDir', icon: <FolderSearch className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-shaders'); } },
+            { id: 'ctx-screenshots', type: 'action' as const, title: '截图文件夹', titleI18nKey: 'gameManage.browseScreenshotsDir', icon: <FolderSearch className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-screenshots'); } },
+            { id: 'ctx-config', type: 'action' as const, title: '配置文件夹', titleI18nKey: 'gameManage.browseConfigDir', icon: <FolderSearch className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-config'); } },
+            { id: 'ctx-logs', type: 'action' as const, title: '日志文件夹', titleI18nKey: 'gameManage.browseLogsDir', icon: <FolderSearch className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-logs'); } },
           ]
         },
         {
@@ -178,10 +180,11 @@ export const routes: RouteConfig[] = [
           path: '/game-manage',
           group: SidebarGroup.GAME,
           children: [
-            { id: 'ctx-script', type: 'action' as const, title: '生成启动脚本', titleI18nKey: 'gameManage.manageGenerateScript', icon: <FileText className="w-4 h-4" />, group: SidebarGroup.GAME },
-            { id: 'ctx-rename', type: 'action' as const, title: '重命名该游戏', titleI18nKey: 'gameManage.manageRename', icon: <Edit3 className="w-4 h-4" />, group: SidebarGroup.GAME },
-            { id: 'ctx-delete', type: 'action' as const, title: '删除该游戏', titleI18nKey: 'gameManage.manageDelete', icon: <Trash2 className="w-4 h-4" />, danger: true, group: SidebarGroup.GAME },
-            { id: 'ctx-export', type: 'action' as const, title: '导出整合包', titleI18nKey: 'gameManage.manageExport', icon: <FileDown className="w-4 h-4" />, group: SidebarGroup.GAME },
+            { id: 'ctx-script', type: 'action' as const, title: '生成启动脚本', titleI18nKey: 'gameManage.manageGenerateScript', icon: <FileText className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-script'); } },
+            { id: 'ctx-rename', type: 'action' as const, title: '重命名该游戏', titleI18nKey: 'gameManage.manageRename', icon: <Edit3 className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-rename'); } },
+            { id: 'ctx-copy', type: 'action' as const, title: '复制游戏', titleI18nKey: 'gameManage.manageCopy', icon: <Copy className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-copy'); } },
+            { id: 'ctx-export', type: 'action' as const, title: '导出整合包', titleI18nKey: 'gameManage.manageExport', icon: <FileDown className="w-4 h-4" />, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-export'); } },
+            { id: 'ctx-delete', type: 'action' as const, title: '删除该游戏', titleI18nKey: 'gameManage.manageDelete', icon: <Trash2 className="w-4 h-4" />, danger: true, group: SidebarGroup.GAME, action: () => { void executeGameMenuAction('ctx-delete'); } },
           ]
         }
       ]

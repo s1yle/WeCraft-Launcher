@@ -74,6 +74,13 @@ export interface Game {
   game_settings?: GameSettings;
 }
 
+/** 整合包导出结果 */
+export interface ExportModpackResult {
+  output_path: string;
+  size_bytes: number;
+  file_count: number;
+}
+
 /** 游戏创建表单数据 */
 export interface GameFormData {
   /** 游戏名称 */

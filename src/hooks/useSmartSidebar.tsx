@@ -7,6 +7,7 @@ import {
   type SidebarMenuItem, type RouteConfig, findRouteByPath, SidebarGroup, autoJumpToFirstChild,
 } from '@/router/config';
 import { logger } from '@/helper/logger';
+import { executeGameMenuAction } from '@/router/contextMenuConfigs';
 import { openUrl } from '@/helper/rustInvoke';
 import { useAuthStore } from '@/stores/authStore';
 import { useGameStore } from '@/stores/gameStore';
@@ -196,6 +197,7 @@ export function useSmartSidebar({ onMenuClick, ownSidebar }: UseSmartSidebarOpti
   /// -------------------- 右键菜单 ---------------------
   const handleContextMenuAction = useCallback((parentId: string, actionId: string) => {
     logger.info(`Context menu action: parent=${parentId}, action=${actionId}`);
+    void executeGameMenuAction(actionId);
   }, []);
 
   const contextMenuFor = useCallback((itemId: string): ContextMenuItemData[] | undefined => {

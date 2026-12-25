@@ -140,6 +140,9 @@ fn main() {
             "validate_game",
             "get_login_state",
             "get_bootstrap_data",
+            "generate_game_launch_script",
+            "export_game_modpack",
+            "duplicate_game",
         ]),
     ))
     .unwrap();
