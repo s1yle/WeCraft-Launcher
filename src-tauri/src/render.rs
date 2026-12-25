@@ -1290,7 +1290,8 @@ mod tests {
     #[test]
     fn generate_preview_images() {
         let skin = make_test_skin();
-        let out_dir = std::path::Path::new("/tmp/wecraft-render-test");
+        let out_dir = std::env::temp_dir().join("wecraft-render-test");
+        std::fs::create_dir_all(&out_dir).expect("创建预览输出目录失败");
 
         // Flat 头像（无帽子）
         let flat = render_flat_avatar(&skin, 128, false);

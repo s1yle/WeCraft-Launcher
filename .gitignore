@@ -27,9 +27,9 @@ dist-ssr
 minecraft
 .smcl
 smcl
+.wecraft/
+.workbuddy-ai/
 
-commit_*
-commit*
 127.0.0.1:*
 
 *.tsbuildinfo

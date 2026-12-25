@@ -61,15 +61,19 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Verify tag and version consistency
+        run: node scripts/bump-version.js --check-tag "${{ github.ref_name }}"
+
       - name: Pre-build checks
         run: |
           pnpm check:contracts
+          pnpm test:scripts
           pnpm test
           npx tsc --noEmit
 
-      - name: Rust unit tests (skip network-dependent modules)
+      - name: Rust unit tests (skip network-dependent tests)
         working-directory: src-tauri
-        run: cargo test --lib -- --skip microsoft_login
+        run: cargo test --lib -- --skip login_microsoft
 
       - name: Generate application icons
         run: pnpm logo:gen
@@ -83,5 +87,5 @@ jobs:
           releaseName: 'WeCraft! Launcher ${{ github.ref_name }}'
           releaseBody: 'See the assets below to download this version.'
           releaseDraft: true
-          prerelease: true
-          args: --bundles ${{ matrix.bundles }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          args: --bundles ${{ matrix.os == 'windows-latest' && contains(github.ref_name, '-') && 'nsis' || matrix.bundles }}
