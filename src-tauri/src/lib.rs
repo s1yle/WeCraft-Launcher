@@ -223,6 +223,7 @@ pub fn run() {
             window::load_window_position,
             window::save_window_position_by_label,
             window::load_window_position_by_label,
+            window::start_window_drag,
             add_player_account,
             get_account_list,
             get_current_account,

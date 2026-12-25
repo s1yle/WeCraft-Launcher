@@ -51,3 +51,9 @@ export const invokeOpenUrl = async (
 ): Promise<string> => {
   return await invokeRust("open_url", { url }, options);
 };
+
+export const invokeStartWindowDrag = async (
+  options?: InvokeOptions
+): Promise<void> => {
+  await invokeRust("start_window_drag", undefined, options);
+};

@@ -79,6 +79,7 @@
   "set_current_account",
   "set_game_root",
   "start_device_code",
+  "start_window_drag",
   "update_game",
   "update_game_settings",
   "update_global_game_settings",

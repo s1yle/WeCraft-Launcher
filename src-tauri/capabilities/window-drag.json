@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "window-drag",
+  "description": "Allows the main window to start native window dragging",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-start-window-drag"
+  ]
+}

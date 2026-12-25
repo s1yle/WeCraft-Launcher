@@ -21,13 +21,14 @@ const NativeHeader = ({ route }: { route: RouteConfig }) => (
 /** 灵动岛顶部栏 - 悬浮窗口控制 + 胶囊导航 + 顶部拖曳区 */
 const IslandHeader = ({ handleMenuClick }: { handleMenuClick: (path: string) => void }) => (
   <>
-    <BrandLogo className='absolute left-5 top-4' width={45}/>
+    <div className='absolute left-5 top-4 z-50' data-tauri-drag-region="true">
+      <BrandLogo width={45} />
+    </div>
     <FloatingControls />
     <DynamicIsland onMenuClick={handleMenuClick} />
 
-    {/* 顶部拖曳区域 - 覆盖灵动岛两侧的空间 */}
     <div
-      className="fixed top-0 left-0 right-0 h-20 z-40 
+      className="fixed top-0 left-0 right-0 h-20 z-30
         bg-(--color-bg-surface) border-b border-(--color-border)
       "
       data-tauri-drag-region="true"

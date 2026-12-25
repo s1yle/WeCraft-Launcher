@@ -1,5 +1,6 @@
 import ReactDOM from "react-dom/client";
 import { Window } from "@tauri-apps/api/window";
+import { installWindowDragRegions } from "./utils/windowDrag";
 import App from "./App";
 import NotificationProvider from "./components/common/NotificationProvider";
 import InputDialogProvider from "./components/common/popup/InputDialogProvider";
@@ -41,11 +42,7 @@ document.querySelector('body')?.addEventListener('touchstart', function (event) 
   event.stopPropagation()
 })
 
-const titleBar = document.getElementById('title-bar');
-titleBar?.addEventListener('mousedown', async () => {
-  // 窗口拖曳事件
-  await Window.getCurrent().startDragging();
-});
+installWindowDragRegions();
 
 window.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => {

@@ -140,6 +140,7 @@ fn main() {
             "validate_game",
             "get_login_state",
             "get_bootstrap_data",
+            "start_window_drag",
         ]),
     ))
     .unwrap();
