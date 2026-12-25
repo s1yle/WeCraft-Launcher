@@ -29,6 +29,7 @@ import { useDownloadStore } from '../../stores/downloadStore';
 import { DURATION, EASING } from '@/utils/animations';
 import { refreshAll } from '../../stores/refreshStore';
 import { useNavStore } from '../../stores/navStore';
+import { isAutoInstallSupportedLoader } from '@/utils/loaderVersion';
 type LoaderKey = 'vanilla' | 'forge' | 'neoforge' | 'fabric' | 'optifine';
 
 interface LoaderEntry {
@@ -135,6 +136,13 @@ const VersionDetailWithInstall: React.FC = () => {
   const handleStart = useCallback(async () => {
     if (starting) return;
     if (!versionId) return;
+    if (!isAutoInstallSupportedLoader(selected.type)) {
+      notifyError(
+        t('download.install.installFailed'),
+        t('download.install.loaderInstallUnsupportedNotice', '当前自动安装支持原版与 Fabric；该加载器的自动安装将在后续版本开放。'),
+      );
+      return;
+    }
     if (!gameName.trim()) {
       notifyError(t('download.install.installFailed'), t('download.install.gameNamePlaceholder'));
       return;
@@ -206,6 +214,7 @@ const VersionDetailWithInstall: React.FC = () => {
                 const isExpanded = expanded === entry.key;
                 const state = loaderState[entry.key];
                 const isSelected = entry.type === selected.type && (entry.type === null ? selected.version === null : selected.version !== null);
+                const installSupported = entry.key === 'vanilla' || entry.key === 'fabric';
                 const Icon = entry.icon;
 
                 return (
@@ -231,6 +240,11 @@ const VersionDetailWithInstall: React.FC = () => {
                                 : ''}
                         </span>
                       </span>
+                      {!installSupported && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--color-surface-active)] text-[var(--color-text-tertiary)] flex-shrink-0">
+                          {t('download.install.loaderInstallComingSoon', '暂未开放安装')}
+                        </span>
+                      )}
                       {isSelected && (
                         <span className="flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-[var(--color-success-bg)] text-[var(--color-success)]">
                           <Check className="w-3.5 h-3.5" />
@@ -256,6 +270,11 @@ const VersionDetailWithInstall: React.FC = () => {
                             className="overflow-hidden"
                           >
                             <div className="px-5 pb-4">
+                              {!installSupported && (
+                                <p className="mb-2 text-xs text-[var(--color-text-tertiary)]">
+                                  {t('download.install.loaderInstallUnsupportedNotice', '当前自动安装支持原版与 Fabric；该加载器的自动安装将在后续版本开放。')}
+                                </p>
+                              )}
                               {state.loading ? (
                                 <div className="flex items-center gap-2 py-3 text-sm text-[var(--color-text-tertiary)]">
                                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -283,7 +302,8 @@ const VersionDetailWithInstall: React.FC = () => {
                                       <button
                                         key={item.version}
                                         onClick={() => handleSelectVersion(entry.key, item.version)}
-                                        className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm transition-colors cursor-pointer border ${active
+                                        disabled={!installSupported}
+                                        className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm transition-colors cursor-pointer border disabled:cursor-not-allowed disabled:opacity-55 ${active
                                             ? 'bg-[var(--color-primary-bg)] border-[var(--color-primary)] text-[var(--color-primary)]'
                                             : 'bg-[var(--color-surface-hover)] border-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-active)] hover:text-[var(--color-text-primary)]'
                                           }`}

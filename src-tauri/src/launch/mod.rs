@@ -83,6 +83,9 @@ pub struct LaunchConfig {
     pub memory_mb: u32,
     /// Minecraft 版本
     pub version: String,
+    /// 版本 JSON 文件名主干（默认取 version；模组加载器 profile 可单独指定）
+    #[serde(default)]
+    pub version_json: Option<String>,
     /// 游戏目录（.minecraft 根目录，兼作游戏标识）
     pub game_dir: String,
     /// 资源目录
@@ -132,6 +135,7 @@ impl Default for LaunchConfig {
             java_path: "java".to_string(),
             memory_mb: 2048,
             version: "1.20.4".to_string(),
+            version_json: None,
             game_dir: "./.minecraft".to_string(),
             assets_dir: "./.minecraft/assets".to_string(),
             username: "Steve".to_string(),
@@ -483,7 +487,7 @@ pub fn launch_game(
 /// 后台启动管线：校验 → 缺失文件下载 → 构建参数 → 启动进程
 async fn run_launch_pipeline(
     game_id: &str,
-    config: LaunchConfig,
+    mut config: LaunchConfig,
     ctx: AppContext,
     dm: DownloadManager,
     gm: GameManager,
@@ -504,6 +508,12 @@ async fn run_launch_pipeline(
     log_info!("  版本: {}", config.version);
     log_info!("  用户名: {}", config.username);
 
+    if config.version_json.as_deref().map(str::trim).unwrap_or("").is_empty() {
+        if let Some(g) = gm.get_game(&game_name) {
+            config.version_json = g.version_json_id;
+        }
+    }
+
     // ====== 阶段 1: 校验游戏文件（真实 SHA1 校验，10% → 35%） ======
     set_game_progress(game_id, 10, "正在校验游戏文件");
     let validation =
@@ -521,7 +531,7 @@ async fn run_launch_pipeline(
         set_game_progress(game_id, 40, "发现缺失文件，正在下载");
 
         // ====== 阶段 2: 下载缺失文件（真实进度 40% → 85%） ======
-        let to_download = match build_download_list(&config, &validation).await {
+        let to_download = match build_download_list(&ctx, &config, &validation).await {
             Ok(list) => list,
             Err(e) => {
                 set_game_failed(game_id, &e);
@@ -788,11 +798,102 @@ async fn wait_until_game_exits(game_id: &str) {
 /// 构建待下载清单：优先匹配校验失败项，空壳游戏则全量下载。
 /// 返回 (分类, 下载项) 列表，natives 保留解压配置。
 async fn build_download_list(
+    ctx: &AppContext,
     config: &LaunchConfig,
     validation: &crate::game::validator::GameValidation,
 ) -> Result<Vec<(String, FileDownload)>, String> {
-    let version_json = crate::download::version::fetch_version_value(&config.version).await?;
-    let manifest = parse_version_json(&version_json).await?;
+    let game_dir = PathBuf::from(&config.game_dir);
+    let json_stem = config
+        .version_json
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&config.version);
+    let local_json_path = ctx.version_json_in_dir(&game_dir, json_stem);
+
+    let mut local_manifest = if local_json_path.is_file() {
+        let raw = std::fs::read_to_string(&local_json_path)
+            .map_err(|e| format!("读取版本 JSON 失败: {}", e))?;
+        let value: serde_json::Value =
+            serde_json::from_str(&raw).map_err(|e| format!("解析版本 JSON 失败: {}", e))?;
+        crate::version_profile::build_local_manifest(ctx, &game_dir, &value).ok()
+    } else {
+        None
+    };
+
+    if validation.empty {
+        let version_json = crate::download::version::fetch_version_value(&config.version).await?;
+        let manifest = parse_version_json(&version_json).await?;
+        let mut all: Vec<(String, FileDownload)> = Vec::new();
+        let mut seen_paths = std::collections::HashSet::new();
+        let mut push_item = |cat: &str, f: &FileDownload| {
+            if !f.url.trim().is_empty() && seen_paths.insert(f.path.clone()) {
+                all.push((cat.to_string(), f.clone()));
+            }
+        };
+        if let Some(c) = &manifest.client_jar {
+            push_item("client", c);
+        }
+        if let Some(i) = &manifest.asset_index {
+            push_item("index", i);
+        }
+        if let Some(local) = &local_manifest {
+            for lib in &local.libraries {
+                push_item("library", lib);
+            }
+        }
+        for lib in &manifest.libraries {
+            push_item("library", lib);
+        }
+        for native in &manifest.natives {
+            push_item("native", native);
+        }
+        for asset in &manifest.assets {
+            push_item("asset", asset);
+        }
+        if let Some(lc) = &manifest.log_config {
+            push_item("log_config", lc);
+        }
+        return Ok(all);
+    }
+
+    let mut manifest = if let Some(m) = local_manifest.take() {
+        m
+    } else {
+        let version_json = crate::download::version::fetch_version_value(&config.version).await?;
+        parse_version_json(&version_json).await?
+    };
+
+    let need_vanilla_fallback = manifest
+        .client_jar
+        .as_ref()
+        .map(|c| c.url.trim().is_empty())
+        .unwrap_or(true)
+        || validation.failed.iter().any(|c| c.category == "version");
+    if need_vanilla_fallback {
+        if let Ok(vanilla_json) = crate::download::version::fetch_version_value(&config.version).await {
+            if let Ok(vanilla_manifest) = parse_version_json(&vanilla_json).await {
+                if manifest
+                    .client_jar
+                    .as_ref()
+                    .map(|c| c.url.trim().is_empty())
+                    .unwrap_or(true)
+                {
+                    manifest.client_jar = vanilla_manifest.client_jar;
+                }
+                for lib in vanilla_manifest.libraries {
+                    if !manifest.libraries.iter().any(|l| l.path == lib.path) {
+                        manifest.libraries.push(lib);
+                    }
+                }
+                for native in vanilla_manifest.natives {
+                    if !manifest.natives.iter().any(|n| n.path == native.path) {
+                        manifest.natives.push(native);
+                    }
+                }
+            }
+        }
+    }
 
     if validation.empty {
         let mut all: Vec<(String, FileDownload)> = Vec::new();
@@ -863,7 +964,7 @@ async fn build_download_list(
             _ => {}
         }
         if let Some(item) = found {
-            if !result.iter().any(|(_, f)| f.path == item.1.path) {
+            if !item.1.url.trim().is_empty() && !result.iter().any(|(_, f)| f.path == item.1.path) {
                 result.push(item);
             }
         }

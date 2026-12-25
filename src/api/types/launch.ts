@@ -75,6 +75,8 @@ export interface LaunchConfig {
   memory_mb: number;
   /** Minecraft 版本号 */
   version: string;
+  /** 版本 JSON 文件名主干（不含 .json，默认取 version） */
+  version_json?: string | null;
   /** 游戏目录路径（.minecraft 根目录） */
   game_dir: string;
   /** 资源文件目录路径 */

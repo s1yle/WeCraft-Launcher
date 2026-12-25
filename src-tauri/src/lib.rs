@@ -14,6 +14,7 @@ mod modloader;
 mod render;
 mod shared;
 mod system;
+mod version_profile;
 mod window;
 
 use crate::app_context::AppContext;

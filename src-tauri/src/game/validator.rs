@@ -13,8 +13,8 @@ use std::path::Path;
 
 use super::manager::GameManager;
 use crate::app_context::AppContext;
-use crate::download::models::{AssetObject, FileDownload, Library, VersionJsonManifest};
-use crate::download::utils::{get_native_classifier, should_use_library, verify_file_sha1};
+use crate::download::models::{AssetObject, FileDownload, VersionJsonManifest};
+use crate::download::utils::verify_file_sha1;
 use crate::download::version::{asset_index_layout, asset_store_path};
 use crate::{log_info, log_warn};
 
@@ -92,14 +92,22 @@ pub fn validate_game_integrity(
         return Err(format!("游戏 {} 版本未知（未完成下载）", game_name));
     }
 
+    let json_stem = game
+        .version_json_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&version_id)
+        .to_string();
+
     // 第 2 层：版本 JSON 与客户端 jar 是否存在
-    let version_json_path = ctx.version_json_in_dir(&game_dir, &version_id);
+    let version_json_path = ctx.version_json_in_dir(&game_dir, &json_stem);
     if !version_json_path.is_file() {
         log_info!("游戏 {} 缺版本 JSON: {}", game_name, version_json_path.display());
         let jar_path = ctx.version_jar_in_dir(&game_dir, &version_id);
         let mut failed = vec![FileCheck {
             category: "version".to_string(),
-            path: format!("{}.json", version_id),
+            path: format!("{}.json", json_stem),
             status: "missing".to_string(),
             expected_sha1: None,
             expected_size: None,
@@ -134,7 +142,13 @@ pub fn validate_game_integrity(
     let version_json: serde_json::Value =
         serde_json::from_str(&content).map_err(|e| format!("解析版本 JSON 失败: {}", e))?;
 
-    let manifest = parse_local_manifest(ctx, &version_json)?;
+    let merged = crate::version_profile::merge_version_json(
+        &version_json,
+        &game_dir,
+        ctx,
+        &mut vec![json_stem.clone()],
+    )?;
+    let manifest = parse_local_manifest(ctx, &merged)?;
 
     let mut checked = 0usize;
     let mut ok = 0usize;
@@ -363,41 +377,7 @@ fn parse_local_manifest(
         .ok_or("版本 JSON 缺少 id")?
         .to_string();
 
-    let mut libraries = Vec::new();
-    let mut natives = Vec::new();
-    if let Some(libs) = version_json["libraries"].as_array() {
-        for lib_json in libs {
-            let library: Library = serde_json::from_value(lib_json.clone())
-                .map_err(|e| format!("解析库失败: {}", e))?;
-            if !should_use_library(&library) {
-                continue;
-            }
-            if let Some(downloads) = &library.downloads {
-                if let Some(artifact) = &downloads.artifact {
-                    libraries.push(FileDownload {
-                        url: String::new(),
-                        path: artifact.path.clone(),
-                        sha1: artifact.sha1.clone(),
-                        size: artifact.size,
-                        ..Default::default()
-                    });
-                }
-                if let Some(classifiers) = &downloads.classifiers {
-                    if let Some((classifier_key, _)) = get_native_classifier(&library) {
-                        if let Some(native) = classifiers.get(&classifier_key) {
-                            natives.push(FileDownload {
-                                url: String::new(),
-                                path: native.path.clone(),
-                                sha1: native.sha1.clone(),
-                                size: native.size,
-                                ..Default::default()
-                            });
-                        }
-                    }
-                }
-            }
-        }
-    }
+    let (libraries, natives) = crate::version_profile::collect_libraries_and_natives(version_json);
 
     let mut assets = Vec::new();
     let mut asset_index = None;
@@ -699,5 +679,65 @@ mod tests {
         assert!(!report.valid);
         assert_eq!(report.corrupt, 1);
         assert_eq!(report.failed[0].category, "asset");
+    }
+
+    #[test]
+    fn fabric_profile_libraries_are_validated_via_inheritance() {
+        let (ctx, gm) = context("fabric-loader-libs");
+        let mut game = gm
+            .create_game(
+                "fabric-vg",
+                "1.20.1",
+                ModLoaderType::Fabric,
+                Some("0.16.9".to_string()),
+                None,
+            )
+            .unwrap();
+        game.version_json_id = Some("fabric-loader-0.16.9-1.20.1".to_string());
+        gm.save_record(&game).unwrap();
+
+        let game_dir = ctx.game_dir(&game.name);
+        let vanilla = serde_json::json!({
+            "id": "1.20.1",
+            "mainClass": "net.minecraft.client.main.Main",
+            "downloads": { "client": { "sha1": SHA1_HELLO, "size": 11, "url": "https://example.com/client.jar" } },
+            "libraries": []
+        });
+        std::fs::write(game_dir.join("1.20.1.json"), vanilla.to_string()).unwrap();
+        std::fs::write(ctx.version_jar_in_dir(&game_dir, "1.20.1"), b"hello world").unwrap();
+
+        let profile = serde_json::json!({
+            "id": "fabric-loader-0.16.9-1.20.1",
+            "inheritsFrom": "1.20.1",
+            "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
+            "libraries": [
+                { "name": "net.fabricmc:fabric-loader:0.16.9", "url": "https://maven.fabricmc.net/", "sha1": SHA1_HELLO, "size": 11 }
+            ]
+        });
+        std::fs::write(
+            game_dir.join("fabric-loader-0.16.9-1.20.1.json"),
+            profile.to_string(),
+        )
+        .unwrap();
+
+        let before = validate_game_integrity(&ctx, &gm, &game.name, false).unwrap();
+        assert!(!before.valid);
+        assert_eq!(before.missing, 1);
+        assert_eq!(before.failed[0].category, "library");
+        assert!(before.failed[0].path.ends_with("fabric-loader-0.16.9.jar"));
+
+        let lib_path = ctx
+            .libraries_dir()
+            .join("net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar");
+        std::fs::create_dir_all(lib_path.parent().unwrap()).unwrap();
+        std::fs::write(&lib_path, b"hello world").unwrap();
+
+        let after = validate_game_integrity(&ctx, &gm, &game.name, false).unwrap();
+        assert!(after.valid, "Fabric profile 继承合并后应校验通过: {:?}", after.failed);
+
+        std::fs::write(&lib_path, b"corrupt lib").unwrap();
+        let corrupt = validate_game_integrity(&ctx, &gm, &game.name, false).unwrap();
+        assert!(!corrupt.valid);
+        assert_eq!(corrupt.corrupt, 1);
     }
 }

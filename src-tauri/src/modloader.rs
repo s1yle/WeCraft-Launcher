@@ -1,28 +1,23 @@
 use crate::app_context::AppContext;
 use crate::log_info;
+use crate::version_profile;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Mutex;
 use tauri::State;
 
-/// 模组加载器类型枚举
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ModLoaderType {
-    /// 原版（无加载器）
     Vanilla,
-    /// Fabric 加载器
     Fabric,
-    /// Forge 加载器
     Forge,
-    /// NeoForge 加载器
     NeoForge,
-    /// OptiFine 优化模组
     OptiFine,
 }
 
 impl ModLoaderType {
-    /// 转换为字符串表示
     pub fn as_str(&self) -> &'static str {
         match self {
             ModLoaderType::Vanilla => "vanilla",
@@ -33,7 +28,6 @@ impl ModLoaderType {
         }
     }
 
-    /// 从字符串解析加载器类型
     pub fn from_str(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "vanilla" => Some(ModLoaderType::Vanilla),
@@ -46,164 +40,87 @@ impl ModLoaderType {
     }
 }
 
-/// 库文件信息
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LibraryInfo {
-    /// 库名称
     pub name: String,
-    /// 下载 URL
     pub url: String,
-    /// SHA1 校验值
     pub sha1: Option<String>,
-    /// 文件大小
     pub size: u64,
-    /// 存储路径
     pub path: String,
 }
 
-/// 模组加载器信息（启动配置）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModLoaderInfo {
-    /// 版本标识
     pub version_id: String,
-    /// 加载器类型
     pub mod_loader_type: ModLoaderType,
-    /// Minecraft 版本
     pub minecraft_version: String,
-    /// 加载器版本
     pub loader_version: Option<String>,
-    /// 主类名
     pub main_class: String,
-    /// 库文件列表
     pub libraries: Vec<LibraryInfo>,
-    /// 是否需要客户端 jar
     pub client_jar_required: bool,
 }
 
-/// Fabric 版本信息
 #[derive(Debug, Clone, Deserialize)]
-#[allow(dead_code)]
-pub struct FabricVersion {
-    pub loader: FabricLoaderVersion,
-    pub installer: Option<FabricInstallerVersion>,
+struct FabricLoaderListEntry {
+    loader: FabricLoaderVersion,
 }
 
-/// Fabric 加载器版本
 #[derive(Debug, Clone, Deserialize)]
-pub struct FabricLoaderVersion {
-    pub version: String,
-    pub builds: Option<i32>,
+struct FabricLoaderVersion {
+    version: String,
+    #[serde(default)]
+    stable: bool,
 }
 
-/// Fabric 安装器版本
-#[derive(Debug, Clone, Deserialize)]
-pub struct FabricInstallerVersion {
-    pub version: String,
-    pub builds: Option<i32>,
-}
-
-/// Fabric 版本 API 响应
-#[derive(Debug, Clone, Deserialize)]
-pub struct FabricVersionResponse {
-    pub loader: Vec<FabricLoaderVersion>,
-    pub installer: Vec<FabricInstallerVersion>,
-    pub launcher_manager: Option<FabricLauncherMeta>,
-}
-
-/// Fabric 启动器元数据
-#[derive(Debug, Clone, Deserialize)]
-pub struct FabricLauncherMeta {
-    pub version: String,
-    pub stable: bool,
-    pub url: String,
-    pub sha1: Option<String>,
-}
-
-/// Fabric 版本详细信息
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FabricVersionDetail {
-    pub id: String,
-    pub inherits_from: Option<String>,
-    pub jar: Option<String>,
-    pub main_class: FabricMainClass,
-    pub arguments: FabricArguments,
-    pub libraries: Vec<FabricLibrary>,
-}
-
-/// Fabric 主类名
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FabricMainClass {
-    pub client: String,
-}
-
-/// Fabric 启动参数
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FabricArguments {
-    pub game: Vec<serde_json::Value>,
-    pub jvm: Vec<serde_json::Value>,
-}
-
-/// Fabric 库信息
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FabricLibrary {
-    pub name: String,
-    pub url: Option<String>,
-    pub sha1: Option<String>,
-    pub size: Option<u64>,
-    pub path: Option<String>,
-}
-
-/// Forge 版本信息
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ForgeVersionInfo {
-    pub mc_version: String,
-    pub forge_version: String,
-    pub universal_jar_path: String,
-    pub universal_jar_url: String,
-    pub installer_jar_path: Option<String>,
-    pub installer_jar_url: Option<String>,
-    pub main_class: String,
-}
-
-/// 模组加载器版本列表
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModLoaderVersionList {
-    /// 加载器类型
     pub mod_loader_type: ModLoaderType,
-    /// Minecraft 版本
     pub minecraft_version: String,
-    /// 可用版本列表
     pub versions: Vec<ModLoaderVersionItem>,
 }
 
-/// 模组加载器版本项
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModLoaderVersionItem {
-    /// 版本号
     pub version: String,
-    /// 是否稳定
     pub stable: bool,
-    /// 下载 URL
     pub url: Option<String>,
-    /// SHA1 校验值
     pub sha1: Option<String>,
 }
 
-/// Fabric 元数据 API 基础 URL
 const FABRIC_META_BASE: &str = "https://meta.fabricmc.net/v2";
+const FORGE_MAVEN_BASE: &str = "https://maven.minecraftforge.net";
+const NEOFORGE_MAVEN_BASE: &str = "https://maven.neoforged.net/releases";
 
-/// 模组加载器管理器
+fn http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(25))
+        .user_agent(concat!("WeCraft-Launcher/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| format!("创建 HTTP 客户端失败: {}", e))
+}
+
+async fn fetch_text(url: &str, label: &str) -> Result<String, String> {
+    let client = http_client()?;
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("获取{}失败: {}", label, e))?
+        .error_for_status()
+        .map_err(|e| format!("获取{}返回错误状态: {}", label, e))?;
+    response
+        .text()
+        .await
+        .map_err(|e| format!("读取{}响应失败: {}", label, e))
+}
+
 pub struct ModLoaderManager {
-    /// 应用上下文（组合根注入，versions 目录来源）
-    ctx: AppContext,
-    /// Fabric 版本缓存
-    pub fabric_cache: Mutex<HashMap<String, FabricVersionResponse>>,
-    /// Forge 版本缓存
-    pub forge_cache: Mutex<HashMap<String, Vec<ForgeVersionInfo>>>,
+    pub ctx: AppContext,
+    pub fabric_cache: Mutex<HashMap<String, serde_json::Value>>,
+    pub forge_cache: Mutex<HashMap<String, Vec<ModLoaderVersionItem>>>,
 }
 
 impl ModLoaderManager {
-    /// 创建新的 ModLoaderManager 游戏（组合根注入 ctx）
     pub fn new(ctx: AppContext) -> Self {
         Self {
             ctx,
@@ -212,89 +129,149 @@ impl ModLoaderManager {
         }
     }
 
-    /// 获取已安装的模组加载器列表
-    ///
-    /// 规则：游戏目录名恰好等于版本号 → 纯净版；
-    /// `{version_id}-fabric` / `{version_id}-forge` → 对应加载器。
     pub fn get_installed_mod_loaders(
         &self,
         version_id: &str,
     ) -> Result<Vec<ModLoaderType>, String> {
-        let versions_dir = self.ctx.versions_dir();
-
-        let mut loaders = Vec::new();
-
-        if versions_dir.join(version_id).exists() {
-            loaders.push(ModLoaderType::Vanilla);
-        }
-
-        let fabric_dir = versions_dir.join(format!("{}-fabric", version_id));
-        if fabric_dir.exists() {
-            loaders.push(ModLoaderType::Fabric);
-        }
-
-        let forge_dir = versions_dir.join(format!("{}-forge", version_id));
-        if forge_dir.exists() {
-            loaders.push(ModLoaderType::Forge);
-        }
-
-        Ok(loaders)
+        Ok(collect_installed_loaders_in_dir(
+            &self.ctx.versions_dir(),
+            version_id,
+        ))
     }
 }
 
-/// 根据 Fabric 库名称生成 Maven 下载 URL 和路径
-fn get_maven_url_for_fabric_library(name: &str) -> Option<(String, String)> {
-    let parts: Vec<&str> = name.split(':').collect();
-    if parts.len() != 3 {
-        return None;
+fn collect_installed_loaders_in_dir(versions_dir: &Path, mc_version: &str) -> Vec<ModLoaderType> {
+    let mut found: Vec<ModLoaderType> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(versions_dir) {
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            if let Ok(files) = std::fs::read_dir(&dir) {
+                for f in files.flatten() {
+                    let name = f.file_name().to_string_lossy().to_string();
+                    if !name.starts_with(".wecraft_") || !name.ends_with(".json") {
+                        continue;
+                    }
+                    let Ok(content) = std::fs::read_to_string(f.path()) else {
+                        continue;
+                    };
+                    let Ok(v) = serde_json::from_str::<serde_json::Value>(&content) else {
+                        continue;
+                    };
+                    if v["version_id"].as_str() == Some(mc_version)
+                        || v["version"].as_str() == Some(mc_version)
+                    {
+                        if let Some(lt) = v["loader_type"]
+                            .as_str()
+                            .and_then(ModLoaderType::from_str)
+                        {
+                            if !found.contains(&lt) {
+                                found.push(lt);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
-
-    let group = parts[0];
-    let artifact = parts[1];
-    let version = parts[2];
-
-    let path = format!(
-        "{}/{}/{}/{}-{}.jar",
-        group.replace('.', "/"),
-        artifact,
-        version,
-        artifact,
-        version
-    );
-
-    let url = format!("https://maven.fabricmc.net/{}", path);
-    let path = format!("maven/fabric/{}", path);
-
-    Some((url, path))
+    if found.is_empty() {
+        if versions_dir.join(mc_version).exists() {
+            found.push(ModLoaderType::Vanilla);
+        }
+        if versions_dir.join(format!("{}-fabric", mc_version)).exists() {
+            found.push(ModLoaderType::Fabric);
+        }
+        if versions_dir.join(format!("{}-forge", mc_version)).exists() {
+            found.push(ModLoaderType::Forge);
+        }
+    }
+    found
 }
 
-/// 获取指定 Minecraft 版本的 Fabric 加载器版本列表
-#[tauri::command]
-pub async fn get_fabric_versions(mc_version: String) -> Result<ModLoaderVersionList, String> {
-    log_info!("获取 Fabric 版本列表 for MC {}", mc_version);
-
-    let url = format!("{}/v2/versions/loader/{}", FABRIC_META_BASE, mc_version);
-    let response = reqwest::get(&url)
-        .await
-        .map_err(|e| format!("获取 Fabric 版本失败: {}", e))?;
-
-    let versions: Vec<FabricLoaderVersion> = response
-        .json()
-        .await
-        .map_err(|e| format!("解析 Fabric 版本失败: {}", e))?;
-
-    let items: Vec<ModLoaderVersionItem> = versions
+fn parse_fabric_loader_list(text: &str) -> Result<Vec<ModLoaderVersionItem>, String> {
+    let entries: Vec<FabricLoaderListEntry> =
+        serde_json::from_str(text).map_err(|e| format!("解析 Fabric 版本列表失败: {}", e))?;
+    Ok(entries
         .into_iter()
-        .map(|v| ModLoaderVersionItem {
-            version: v.version,
-            stable: v.builds.map(|b| b >= 0).unwrap_or(true),
+        .map(|e| ModLoaderVersionItem {
+            version: e.loader.version,
+            stable: e.loader.stable,
             url: None,
             sha1: None,
         })
+        .collect())
+}
+
+pub(crate) fn normalize_fabric_profile(
+    mut profile: serde_json::Value,
+    mc_version: &str,
+    loader_version: &str,
+) -> Result<serde_json::Value, String> {
+    if !profile.is_object() {
+        return Err("Fabric profile 不是有效 JSON 对象".to_string());
+    }
+    if profile_main_class_opt(&profile).is_none() {
+        return Err("Fabric profile 缺少 mainClass".to_string());
+    }
+    let raw_id = profile["id"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .unwrap_or_else(|| format!("fabric-loader-{}-{}", loader_version, mc_version));
+    let safe_id: String = raw_id
+        .chars()
+        .map(|c| if c == '/' || c == '\\' { '_' } else { c })
         .collect();
+    profile["id"] = serde_json::json!(safe_id);
+    profile["inheritsFrom"] = serde_json::json!(mc_version);
+    Ok(profile)
+}
 
+fn profile_main_class_opt(profile: &serde_json::Value) -> Option<String> {
+    version_profile::profile_main_class(profile)
+}
+
+pub(crate) fn fabric_library_infos(profile: &serde_json::Value) -> Vec<LibraryInfo> {
+    let mut result = Vec::new();
+    let Some(libs) = profile["libraries"].as_array() else {
+        return result;
+    };
+    for lib_json in libs {
+        let Ok(library) = serde_json::from_value::<crate::download::models::Library>(lib_json.clone())
+        else {
+            continue;
+        };
+        if !crate::download::utils::rules_allow(&library.rules) {
+            continue;
+        }
+        let Some(path) = version_profile::maven_path_from_name(&library.name) else {
+            continue;
+        };
+        let url = version_profile::library_maven_url(lib_json);
+        if url.is_empty() {
+            continue;
+        }
+        result.push(LibraryInfo {
+            name: library.name,
+            url,
+            sha1: lib_json["sha1"].as_str().map(String::from),
+            size: lib_json["size"].as_u64().unwrap_or(0),
+            path,
+        });
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn get_fabric_versions(mc_version: String) -> Result<ModLoaderVersionList, String> {
+    log_info!("获取 Fabric 版本列表 for MC {}", mc_version);
+    let url = format!("{}/versions/loader/{}", FABRIC_META_BASE, mc_version);
+    let text = fetch_text(&url, "Fabric 版本列表").await?;
+    let items = parse_fabric_loader_list(&text)?;
     log_info!("获取到 {} 个 Fabric 版本", items.len());
-
     Ok(ModLoaderVersionList {
         mod_loader_type: ModLoaderType::Fabric,
         minecraft_version: mc_version,
@@ -302,35 +279,29 @@ pub async fn get_fabric_versions(mc_version: String) -> Result<ModLoaderVersionL
     })
 }
 
-/// 获取指定 Minecraft 版本和加载器版本的 Fabric 详细信息
 #[tauri::command]
 pub async fn get_fabric_version_detail(
     mc_version: String,
     loader_version: String,
-) -> Result<FabricVersionDetail, String> {
-    log_info!(
-        "获取 Fabric 版本详情: MC {} + Loader {}",
-        mc_version,
-        loader_version
-    );
-
-    let url = format!(
-        "{}/v2/versions/loader/{}/{}",
-        FABRIC_META_BASE, mc_version, loader_version
-    );
-    let response = reqwest::get(&url)
-        .await
-        .map_err(|e| format!("获取 Fabric 版本详情失败: {}", e))?;
-
-    let detail: FabricVersionDetail = response
-        .json()
-        .await
-        .map_err(|e| format!("解析 Fabric 版本详情失败: {}", e))?;
-
-    Ok(detail)
+) -> Result<serde_json::Value, String> {
+    log_info!("获取 Fabric profile: MC {} + Loader {}", mc_version, loader_version);
+    fetch_fabric_profile(&mc_version, &loader_version).await
 }
 
-/// 构建 Fabric 启动配置（包含库列表和主类信息）
+pub(crate) async fn fetch_fabric_profile(
+    mc_version: &str,
+    loader_version: &str,
+) -> Result<serde_json::Value, String> {
+    let url = format!(
+        "{}/versions/loader/{}/{}/profile/json",
+        FABRIC_META_BASE, mc_version, loader_version
+    );
+    let text = fetch_text(&url, "Fabric profile").await?;
+    let profile: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("解析 Fabric profile 失败: {}", e))?;
+    normalize_fabric_profile(profile, mc_version, loader_version)
+}
+
 #[tauri::command]
 pub async fn build_fabric_launch_config(
     mc_version: String,
@@ -342,141 +313,67 @@ pub async fn build_fabric_launch_config(
     _java_path: String,
     _memory_mb: u32,
 ) -> Result<ModLoaderInfo, String> {
-    log_info!(
-        "构建 Fabric 启动配置: MC {} + Loader {}",
-        mc_version,
-        loader_version
-    );
-
-    let fabric_meta = get_fabric_version_detail(mc_version.clone(), loader_version.clone()).await?;
-
-    let mut libraries = Vec::new();
-
-    for lib in &fabric_meta.libraries {
-        let (url, path) = get_maven_url_for_fabric_library(&lib.name).unwrap_or_else(|| {
-            let fallback_url = lib.url.clone().unwrap_or_else(|| {
-                let parts: Vec<&str> = lib.name.split(':').collect();
-                if parts.len() == 3 {
-                    format!(
-                        "https://maven.fabricmc.net/{}/{}/{}/{}-{}.jar",
-                        parts[0].replace('.', "/"),
-                        parts[1],
-                        parts[2],
-                        parts[1],
-                        parts[2]
-                    )
-                } else {
-                    String::new()
-                }
-            });
-            let fallback_path = lib.path.clone().unwrap_or_else(|| {
-                let parts: Vec<&str> = lib.name.split(':').collect();
-                if parts.len() == 3 {
-                    format!(
-                        "maven/fabric/{}/{}/{}/{}-{}.jar",
-                        parts[0].replace('.', "/"),
-                        parts[1],
-                        parts[2],
-                        parts[1],
-                        parts[2]
-                    )
-                } else {
-                    lib.name.clone()
-                }
-            });
-            (fallback_url, fallback_path)
-        });
-
-        libraries.push(LibraryInfo {
-            name: lib.name.clone(),
-            url,
-            sha1: lib.sha1.clone(),
-            size: lib.size.unwrap_or(0),
-            path,
-        });
-    }
-
-    let loader_jar_url = format!(
-        "https://maven.fabricmc.net/net/fabricmc/fabric-loader/{}/fabric-loader-{}-{}.jar",
-        loader_version, loader_version, mc_version
-    );
-    let loader_jar_path = format!(
-        "maven/fabric/net/fabricmc/fabric-loader/{}/fabric-loader-{}-{}.jar",
-        loader_version, loader_version, mc_version
-    );
-
-    libraries.push(LibraryInfo {
-        name: format!("net.fabricmc:fabric-loader:{}", loader_version),
-        url: loader_jar_url,
-        sha1: None,
-        size: 0,
-        path: loader_jar_path,
-    });
-
-    let version_id = format!("{}-fabric-{}", mc_version, loader_version);
-
-    log_info!("Fabric 启动配置构建完成: {}", version_id);
+    log_info!("构建 Fabric 启动配置: MC {} + Loader {}", mc_version, loader_version);
+    let profile = fetch_fabric_profile(&mc_version, &loader_version).await?;
+    let main_class = profile_main_class_opt(&profile).ok_or("Fabric profile 缺少 mainClass")?;
+    let version_id = profile["id"].as_str().unwrap_or("").to_string();
+    let libraries = fabric_library_infos(&profile);
 
     Ok(ModLoaderInfo {
         version_id,
         mod_loader_type: ModLoaderType::Fabric,
         minecraft_version: mc_version,
         loader_version: Some(loader_version),
-        main_class: fabric_meta.main_class.client,
+        main_class,
         libraries,
         client_jar_required: true,
     })
 }
 
-/// 获取指定 Minecraft 版本的 Forge 加载器版本列表
+fn parse_forge_versions_xml(xml: &str, mc_version: &str) -> Vec<ModLoaderVersionItem> {
+    let Ok(re) = regex::Regex::new(r"<version>\s*([^<]+?)\s*</version>") else {
+        return Vec::new();
+    };
+    let mc_prefix = format!("{}-", mc_version);
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for cap in re.captures_iter(xml) {
+        let full = cap[1].trim().to_string();
+        if !full.starts_with(&mc_prefix) || !seen.insert(full.clone()) {
+            continue;
+        }
+        let forge_ver = full[mc_prefix.len()..].to_string();
+        let url = format!(
+            "{}/net/minecraftforge/forge/{}/forge-{}-universal.jar",
+            FORGE_MAVEN_BASE, full, full
+        );
+        out.push(ModLoaderVersionItem {
+            version: forge_ver,
+            stable: true,
+            url: Some(url),
+            sha1: None,
+        });
+    }
+    out
+}
+
 #[tauri::command]
 pub async fn get_forge_versions(mc_version: String) -> Result<ModLoaderVersionList, String> {
     log_info!("获取 Forge 版本列表 for MC {}", mc_version);
-
-    let url = "https://maven.neoforged.net/releases/net/neoforged/forge/maven-metadata.json";
-    let response = reqwest::get(url)
-        .await
-        .map_err(|e| format!("获取 Forge 版本失败: {}", e))?;
-
-    #[derive(Deserialize)]
-    struct ForgeMavenMeta {
-        versions: Vec<String>,
-    }
-
-    let meta: ForgeMavenMeta = response
-        .json()
-        .await
-        .map_err(|e| format!("解析 Forge 元数据失败: {}", e))?;
-
-    let mc_prefix = format!("{}-", mc_version);
-    let forge_versions: Vec<ModLoaderVersionItem> = meta
-        .versions
-        .into_iter()
-        .filter(|v| v.starts_with(&mc_prefix))
-        .map(|v| {
-            let forge_ver = v.replace(&mc_prefix, "");
-            ModLoaderVersionItem {
-                version: forge_ver,
-                stable: true,
-                url: Some(format!(
-                    "https://maven.neoforged.net/releases/net/neoforged/forge/{}/{}/forge-{}-{}/forge-{}-{}-universal.jar",
-                    v, v, v, mc_version, v, mc_version
-                )),
-                sha1: None,
-            }
-        })
-        .collect();
-
-    log_info!("获取到 {} 个 Forge 版本", forge_versions.len());
-
+    let url = format!(
+        "{}/net/minecraftforge/forge/maven-metadata.xml",
+        FORGE_MAVEN_BASE
+    );
+    let xml = fetch_text(&url, "Forge 版本元数据").await?;
+    let versions = parse_forge_versions_xml(&xml, &mc_version);
+    log_info!("获取到 {} 个 Forge 版本", versions.len());
     Ok(ModLoaderVersionList {
         mod_loader_type: ModLoaderType::Forge,
         minecraft_version: mc_version,
-        versions: forge_versions,
+        versions,
     })
 }
 
-/// 构建 Forge 启动配置（包含库列表和主类信息）
 #[tauri::command]
 pub async fn build_forge_launch_config(
     mc_version: String,
@@ -488,51 +385,10 @@ pub async fn build_forge_launch_config(
     _java_path: String,
     _memory_mb: u32,
 ) -> Result<ModLoaderInfo, String> {
-    log_info!(
-        "构建 Forge 启动配置: MC {} + Forge {}",
-        mc_version,
-        forge_version
-    );
-
-    let full_version = format!("{}-{}", mc_version, forge_version);
-
-    let universal_jar_url = format!(
-        "https://maven.neoforged.net/releases/net/neoforged/forge/{}/{}/forge-{}-{}-universal.jar",
-        full_version, full_version, full_version, mc_version
-    );
-    let universal_jar_path = format!(
-        "maven/neoforged/net/neoforged/forge/{}/{}/forge-{}-{}-universal.jar",
-        full_version, full_version, full_version, mc_version
-    );
-
-    let libraries = vec![LibraryInfo {
-        name: format!("net.neoforged:forge:{}", full_version),
-        url: universal_jar_url,
-        sha1: None,
-        size: 0,
-        path: universal_jar_path,
-    }];
-
-    let main_class = if forge_version.parse::<f64>().unwrap_or(0.0) >= 1.20f64 {
-        "net.neoforged.fml.common.launcher.FMLTweaker".to_string()
-    } else {
-        "cpw.mods.modlauncher.Launcher".to_string()
-    };
-
-    log_info!("Forge 启动配置构建完成: {}", full_version);
-
-    Ok(ModLoaderInfo {
-        version_id: full_version,
-        mod_loader_type: ModLoaderType::Forge,
-        minecraft_version: mc_version,
-        loader_version: Some(forge_version),
-        main_class,
-        libraries,
-        client_jar_required: true,
-    })
+    let _ = (mc_version, forge_version);
+    Err("Forge 需要运行官方安装器生成完整版本 JSON 与补丁库，当前尚未支持自动安装 Forge".to_string())
 }
 
-/// 获取已安装的模组加载器类型列表
 #[tauri::command]
 pub fn get_installed_mod_loaders(
     version_id: String,
@@ -541,46 +397,63 @@ pub fn get_installed_mod_loaders(
     mod_loader_manager.get_installed_mod_loaders(&version_id)
 }
 
-/// 获取指定 Minecraft 版本的 NeoForge 加载器版本列表（官方 Maven API）
+fn neoforge_version_matches_mc(mc_version: &str, neo_version: &str) -> bool {
+    if neo_version.starts_with(&format!("{}-", mc_version)) {
+        return true;
+    }
+    let parts: Vec<&str> = mc_version.split('.').collect();
+    let prefix = if parts.first() == Some(&"1") {
+        match (parts.get(1).and_then(|s| s.parse::<u32>().ok()), parts.get(2).and_then(|s| s.parse::<u32>().ok())) {
+            (Some(20), Some(1)) => "47.1.".to_string(),
+            (Some(minor), patch) if minor >= 20 => {
+                format!("{}.{}.", minor, patch.unwrap_or(0))
+            }
+            _ => return false,
+        }
+    } else if mc_version.starts_with("26.") {
+        format!("{}.", mc_version)
+    } else {
+        return false;
+    };
+    neo_version.starts_with(&prefix)
+}
+
+fn parse_neoforge_versions_xml(xml: &str, mc_version: &str) -> Vec<ModLoaderVersionItem> {
+    let Ok(re) = regex::Regex::new(r"<version>\s*([^<]+?)\s*</version>") else {
+        return Vec::new();
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for cap in re.captures_iter(xml) {
+        let v = cap[1].trim().to_string();
+        if !neoforge_version_matches_mc(mc_version, &v) || !seen.insert(v.clone()) {
+            continue;
+        }
+        let url = format!(
+            "{}/net/neoforged/neoforge/{}/neoforge-{}-universal.jar",
+            NEOFORGE_MAVEN_BASE, v, v
+        );
+        let stable = !v.contains("beta") && !v.contains("alpha");
+        out.push(ModLoaderVersionItem {
+            version: v,
+            stable,
+            url: Some(url),
+            sha1: None,
+        });
+    }
+    out
+}
+
 #[tauri::command]
 pub async fn get_neoforge_versions(mc_version: String) -> Result<ModLoaderVersionList, String> {
     log_info!("获取 NeoForge 版本列表 for MC {}", mc_version);
-
-    let url = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
-    let response = reqwest::get(url)
-        .await
-        .map_err(|e| format!("获取 NeoForge 版本失败: {}", e))?;
-
-    #[derive(Deserialize)]
-    struct NeoForgeMavenMeta {
-        versions: Vec<String>,
-    }
-
-    let meta: NeoForgeMavenMeta = response
-        .json()
-        .await
-        .map_err(|e| format!("解析 NeoForge 元数据失败: {}", e))?;
-
-    let mc_prefix = format!("{}-", mc_version);
-    let versions: Vec<ModLoaderVersionItem> = meta
-        .versions
-        .into_iter()
-        .filter(|v| v.starts_with(&mc_prefix))
-        .map(|v| {
-            ModLoaderVersionItem {
-                version: v[mc_prefix.len()..].to_string(),
-                stable: true,
-                url: Some(format!(
-                    "https://maven.neoforged.net/releases/net/neoforged/neoforge/{}/{}/neoforge-{}-universal.jar",
-                    v, v, v
-                )),
-                sha1: None,
-            }
-        })
-        .collect();
-
+    let url = format!(
+        "{}/net/neoforged/neoforge/maven-metadata.xml",
+        NEOFORGE_MAVEN_BASE
+    );
+    let xml = fetch_text(&url, "NeoForge 版本元数据").await?;
+    let versions = parse_neoforge_versions_xml(&xml, &mc_version);
     log_info!("获取到 {} 个 NeoForge 版本", versions.len());
-
     Ok(ModLoaderVersionList {
         mod_loader_type: ModLoaderType::NeoForge,
         minecraft_version: mc_version,
@@ -588,61 +461,161 @@ pub async fn get_neoforge_versions(mc_version: String) -> Result<ModLoaderVersio
     })
 }
 
-/// 获取指定 Minecraft 版本的 OptiFine 版本列表（BMCLAPI）
-#[tauri::command]
-pub async fn get_optifine_versions(mc_version: String) -> Result<ModLoaderVersionList, String> {
-    log_info!("获取 OptiFine 版本列表 for MC {}", mc_version);
-
-    let url = format!("https://bmclapi2.bangbang93.com/optifine/{}", mc_version);
-    let response = reqwest::get(&url)
-        .await
-        .map_err(|e| format!("获取 OptiFine 版本失败: {}", e))?;
-
+fn parse_optifine_entries(text: &str, mc_version: &str) -> Result<Vec<ModLoaderVersionItem>, String> {
     #[derive(Deserialize)]
     struct OptiFineEntry {
-        #[serde(rename = "mcversion", default)]
-        mc_version: String,
         #[serde(rename = "patch", default)]
         patch: String,
         #[serde(rename = "type", default)]
         vtype: String,
-        #[serde(rename = "date", default)]
-        date: String,
         #[serde(rename = "downloadUrl", default)]
         download_url: String,
     }
 
-    let entries: Vec<OptiFineEntry> = response
-        .json()
-        .await
-        .map_err(|e| format!("解析 OptiFine 元数据失败: {}", e))?;
-
-    let versions: Vec<ModLoaderVersionItem> = entries
+    let entries: Vec<OptiFineEntry> =
+        serde_json::from_str(text).map_err(|e| format!("解析 OptiFine 元数据失败: {}", e))?;
+    Ok(entries
         .into_iter()
-        .map(|e| {
-            let version = if e.vtype.is_empty() {
-                e.patch.clone()
-            } else {
-                format!("{} ({})", e.patch, e.vtype)
+        .filter_map(|e| {
+            let version = match (e.vtype.trim().is_empty(), e.patch.trim().is_empty()) {
+                (true, true) => return None,
+                (true, false) => e.patch.trim().to_string(),
+                (false, true) => e.vtype.trim().to_string(),
+                (false, false) => format!("{}_{}", e.vtype.trim(), e.patch.trim()),
             };
-            ModLoaderVersionItem {
+            let stable = !e.patch.trim().starts_with("pre") && !e.vtype.contains("preview");
+            let url = if e.download_url.trim().is_empty() {
+                format!(
+                    "https://bmclapi2.bangbang93.com/optifine/{}/{}",
+                    mc_version, version
+                )
+            } else {
+                e.download_url
+            };
+            Some(ModLoaderVersionItem {
                 version,
-                stable: e.vtype == "official" || e.vtype.is_empty(),
-                url: if e.download_url.is_empty() {
-                    None
-                } else {
-                    Some(e.download_url)
-                },
+                stable,
+                url: Some(url),
                 sha1: None,
-            }
+            })
         })
-        .collect();
+        .collect())
+}
 
+#[tauri::command]
+pub async fn get_optifine_versions(mc_version: String) -> Result<ModLoaderVersionList, String> {
+    log_info!("获取 OptiFine 版本列表 for MC {}", mc_version);
+    let url = format!("https://bmclapi2.bangbang93.com/optifine/{}", mc_version);
+    let text = fetch_text(&url, "OptiFine 版本列表").await?;
+    let versions = parse_optifine_entries(&text, &mc_version)?;
     log_info!("获取到 {} 个 OptiFine 版本", versions.len());
-
     Ok(ModLoaderVersionList {
         mod_loader_type: ModLoaderType::OptiFine,
         minecraft_version: mc_version,
         versions,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fabric_list_parses_nested_loader_schema() {
+        let sample = r#"[
+            {"loader":{"separator":".","build":1,"maven":"net.fabricmc:fabric-loader:0.20.1","version":"0.20.1","stable":true},"intermediary":{"version":"1.20.1","stable":true}},
+            {"loader":{"version":"0.16.9","stable":false}}
+        ]"#;
+        let items = parse_fabric_loader_list(sample).unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].version, "0.20.1");
+        assert!(items[0].stable);
+        assert!(!items[1].stable);
+    }
+
+    #[test]
+    fn fabric_profile_normalizes_id_and_inherits_from() {
+        let p = serde_json::json!({ "id": "fabric-loader-0.16.9-1.20.1", "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient", "libraries": [] });
+        let norm = normalize_fabric_profile(p, "1.20.1", "0.16.9").unwrap();
+        assert_eq!(norm["inheritsFrom"], "1.20.1");
+        assert_eq!(norm["id"], "fabric-loader-0.16.9-1.20.1");
+
+        let bad = serde_json::json!({ "id": "x", "libraries": [] });
+        assert!(normalize_fabric_profile(bad, "1.20.1", "0.16.9").is_err());
+    }
+
+    #[test]
+    fn fabric_library_infos_use_real_maven_urls() {
+        let profile = serde_json::json!({
+            "libraries": [
+                { "name": "net.fabricmc:fabric-loader:0.16.9", "url": "https://maven.fabricmc.net/", "sha1": "abc", "size": 123 },
+                { "name": "org.ow2.asm:asm:9.7.1", "url": "https://maven.fabricmc.net/" }
+            ]
+        });
+        let libs = fabric_library_infos(&profile);
+        assert_eq!(libs.len(), 2);
+        assert_eq!(
+            libs[0].url,
+            "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar"
+        );
+        assert_eq!(libs[0].path, "net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar");
+        assert_eq!(libs[0].sha1.as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn forge_versions_filter_mc_and_build_official_urls() {
+        let xml = r#"<?xml version="1.0"?><metadata><versioning><versions>
+            <version>1.21-51.0.33</version>
+            <version>1.20.1-47.3.0</version>
+            <version>1.20.1-47.2.0</version>
+        </versions></versioning></metadata>"#;
+        let items = parse_forge_versions_xml(xml, "1.20.1");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].version, "47.3.0");
+        assert_eq!(
+            items[0].url.as_deref(),
+            Some("https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.3.0/forge-1.20.1-47.3.0-universal.jar")
+        );
+    }
+
+    #[test]
+    fn neoforge_matching_handles_modern_version_scheme() {
+        assert!(neoforge_version_matches_mc("1.21.1", "21.1.77"));
+        assert!(!neoforge_version_matches_mc("1.21.1", "21.2.0"));
+        assert!(neoforge_version_matches_mc("1.21", "21.0.1"));
+        assert!(neoforge_version_matches_mc("1.20.4", "20.4.100"));
+        assert!(neoforge_version_matches_mc("1.20.1", "47.1.106"));
+        assert!(!neoforge_version_matches_mc("1.20.1", "21.1.77"));
+        assert!(neoforge_version_matches_mc("1.20.1", "1.20.1-47.1.0"));
+        assert!(neoforge_version_matches_mc("26.1", "26.1.0.1"));
+    }
+
+    #[test]
+    fn optifine_entries_parse_real_bmclapi_fields() {
+        let sample = r#"[
+            {"mcversion":"1.20.1","patch":"I5","type":"HD_U","filename":"OptiFine_1.20.1_HD_U_I5.jar"},
+            {"mcversion":"1.20.1","patch":"pre4","type":"HD_U_I5","filename":"preview_OptiFine_1.20.1_HD_U_I5_pre4.jar"}
+        ]"#;
+        let items = parse_optifine_entries(sample, "1.20.1").unwrap();
+        assert_eq!(items[0].version, "HD_U_I5");
+        assert!(items[0].stable);
+        assert!(!items[1].stable);
+        assert!(items[0].url.is_some());
+    }
+
+    #[test]
+    fn installed_loaders_scans_wecraft_records() {
+        let base = std::env::temp_dir().join(format!("wecraft-ml-record-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let dir = base.join("my-game");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join(".wecraft_my-game.json"),
+            r#"{"name":"my-game","version_id":"1.20.1","loader_type":"Fabric"}"#,
+        )
+        .unwrap();
+        assert_eq!(collect_installed_loaders_in_dir(&base, "1.20.1"), vec![ModLoaderType::Fabric]);
+        assert!(collect_installed_loaders_in_dir(&base, "1.21.1").is_empty());
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

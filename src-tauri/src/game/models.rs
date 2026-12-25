@@ -165,6 +165,9 @@ pub struct Game {
     pub loader_type: ModLoaderType,
     /// 模组加载器版本
     pub loader_version: Option<String>,
+    /// 当前生效的版本 JSON 文件名主干（不含 .json；加载器实例与原版 version_id 不同时使用）
+    #[serde(default)]
+    pub version_json_id: Option<String>,
     /// 自定义图标路径
     pub icon_path: Option<String>,
     /// 创建时间（Unix 时间戳）
@@ -239,6 +242,7 @@ impl Game {
             version_id: version_id.to_string(),
             loader_type,
             loader_version,
+            version_json_id: None,
             icon_path,
             created_at: chrono::Utc::now().timestamp(),
             last_played: None,

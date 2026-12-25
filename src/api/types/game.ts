@@ -56,6 +56,8 @@ export interface Game {
   loader_type: ModLoaderType;
   /** 模组加载器版本 */
   loader_version: string | null;
+  /** 当前生效的版本 JSON 文件名主干（不含 .json） */
+  version_json_id?: string | null;
   /** 游戏路径 */
   path: string;
   /** 图标路径 */

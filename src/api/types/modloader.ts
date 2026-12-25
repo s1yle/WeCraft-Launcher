@@ -68,38 +68,27 @@ export interface ModLoaderVersionList {
   versions: ModLoaderVersionItem[];
 }
 
-/** Fabric 版本详情 */
+/** Fabric 经典 profile JSON（/profile/json 原样返回） */
 export interface FabricVersionDetail {
   /** 版本 ID */
   id: string;
   /** 继承自哪个版本 ID */
-  inherits_from: string | null;
+  inheritsFrom: string | null;
   /** JAR 文件路径 */
-  jar: string | null;
-  /** 主类信息 */
-  main_class: {
-    /** 客户端主类 */
-    client: string;
-  };
+  jar?: string | null;
+  /** 主类 */
+  mainClass: string;
   /** 启动参数 */
   arguments: {
-    /** 游戏参数 */
-    game: any[];
-    /** JVM 参数 */
-    jvm: any[];
+    game: unknown[];
+    jvm: unknown[];
   };
-  /** 依赖库列表 */
+  /** 依赖库列表（Maven 坐标 + 仓库根 URL） */
   libraries: Array<{
-    /** 库名称 */
     name: string;
-    /** 下载 URL */
-    url: string | null;
-    /** SHA1 校验值 */
-    sha1: string | null;
-    /** 文件大小 */
-    size: number | null;
-    /** 相对路径 */
-    path: string | null;
+    url?: string | null;
+    sha1?: string | null;
+    size?: number | null;
   }>;
 }
 
