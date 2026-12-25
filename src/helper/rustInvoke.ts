@@ -76,6 +76,19 @@ export const updateGame = __.invokeUpdateGame;
 /** 校验游戏完整性 （基于版本 JSON，deep 时对资源做 SHA1 全量校验） */
 export const validateGame = __.invokeValidateGame;
 
+/** 游戏本地资源管理（模组/材质包/世界） */
+export const listGameMods = __.invokeListGameMods;
+export const setGameModEnabled = __.invokeSetGameModEnabled;
+export const importGameMods = __.invokeImportGameMods;
+export const deleteGameMod = __.invokeDeleteGameMod;
+export const listResourcePacks = __.invokeListResourcePacks;
+export const setResourcePackEnabled = __.invokeSetResourcePackEnabled;
+export const importResourcePacks = __.invokeImportResourcePacks;
+export const deleteResourcePack = __.invokeDeleteResourcePack;
+export const listGameWorlds = __.invokeListGameWorlds;
+export const backupGameWorld = __.invokeBackupGameWorld;
+export const deleteGameWorld = __.invokeDeleteGameWorld;
+
 /** 保存指定窗口的位置和大小 */
 export const saveWindowPositionByLabel = __.invokeSaveWindowPositionByLabel;
 /** 在文件管理器中打开文件夹 */

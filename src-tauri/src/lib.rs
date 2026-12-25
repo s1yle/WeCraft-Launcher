@@ -53,6 +53,12 @@ pub use crate::game::{
     validate_game, add_game_folder, remove_game_folder, duplicate_game,
 };
 
+pub use crate::game::content::{
+    backup_game_world, delete_game_mod, delete_game_world, delete_resource_pack,
+    import_game_mods, import_resource_packs, list_game_mods, list_game_worlds,
+    list_resource_packs, set_game_mod_enabled, set_resource_pack_enabled,
+};
+
 pub use crate::system::{
     get_config, get_disk_free_space, get_display_resolutions, get_memory_usage,
     get_system_info, get_system_memory, open_folder, open_url, set_config_value,
@@ -302,7 +308,18 @@ pub fn run() {
             render::render_isometric_avatar_cmd,
             render::get_skin_model,
             render::get_uuid_by_username,
-            render::get_uuids_by_usernames,
+            render::            get_uuids_by_usernames,
+            list_game_mods,
+            set_game_mod_enabled,
+            import_game_mods,
+            delete_game_mod,
+            list_resource_packs,
+            set_resource_pack_enabled,
+            import_resource_packs,
+            delete_resource_pack,
+            list_game_worlds,
+            backup_game_world,
+            delete_game_world,
             // 正版登录
             start_device_code,
             cancel_device_code,

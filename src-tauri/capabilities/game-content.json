@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "game-content",
+  "description": "Permissions for game content management (mods, resource packs, worlds)",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-list-game-mods",
+    "allow-set-game-mod-enabled",
+    "allow-import-game-mods",
+    "allow-delete-game-mod",
+    "allow-list-resource-packs",
+    "allow-set-resource-pack-enabled",
+    "allow-import-resource-packs",
+    "allow-delete-resource-pack",
+    "allow-list-game-worlds",
+    "allow-backup-game-world",
+    "allow-delete-game-world"
+  ]
+}

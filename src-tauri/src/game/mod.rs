@@ -1,5 +1,7 @@
 /// 游戏管理命令
 pub mod commands;
+/// 本地游戏资源管理（模组、材质包、世界）
+pub mod content;
 /// 游戏管理器（门面，持有全部游戏域逻辑）
 pub mod manager;
 /// 游戏数据模型
