@@ -250,6 +250,9 @@ pub struct DownloadOptions {
     pub loader_type: ModLoaderType,
     /// 加载器版本
     pub loader_version: Option<String>,
+    /// 已存在的目标游戏名称或 ID（指定时在其上安装/切换加载器，不重建目录）
+    #[serde(default)]
+    pub target_existing_game: Option<String>,
 }
 
 /// 部署结果
