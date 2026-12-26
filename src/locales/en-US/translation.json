@@ -1,6 +1,14 @@
 {
   "modrinth": {
     "pageTitle": "Mod Download (Modrinth)",
+    "configPanelTitle": "Install Target",
+    "searchPanelTitle": "Search & Filters",
+    "resultsPanelTitle": "Results",
+    "searchLabel": "Keywords",
+    "searchHint": "Search by name or description, or leave empty to browse popular mods",
+    "sortLabel": "Sort by",
+    "clearSearch": "Clear search",
+    "dismissTask": "Dismiss task",
     "pageSubtitle": "Search Modrinth, match game version and mod loader, resolve required dependencies, and install safely into an instance",
     "targetInstance": "Target Instance",
     "noInstanceSelected": "No instance selected (browse only)",

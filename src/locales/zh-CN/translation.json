@@ -1,6 +1,14 @@
 {
   "modrinth": {
     "pageTitle": "模组下载（Modrinth）",
+    "configPanelTitle": "安装目标",
+    "searchPanelTitle": "搜索与筛选",
+    "resultsPanelTitle": "搜索结果",
+    "searchLabel": "关键词",
+    "searchHint": "输入模组名称或简介，留空则按所选排序浏览热门模组",
+    "sortLabel": "排序方式",
+    "clearSearch": "清空搜索",
+    "dismissTask": "移除任务记录",
     "pageSubtitle": "在线搜索 Modrinth 模组，自动匹配游戏版本与加载器并解析必需依赖，安全安装到指定实例",
     "targetInstance": "目标实例",
     "noInstanceSelected": "暂不选择实例（仅浏览，安装前需选择）",
