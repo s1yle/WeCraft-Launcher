@@ -140,6 +140,12 @@ fn main() {
             "validate_game",
             "get_login_state",
             "get_bootstrap_data",
+            "search_modrinth_projects",
+            "get_modrinth_project_versions",
+            "fetch_modrinth_icon",
+            "get_installed_modrinth_mods",
+            "install_modrinth_version",
+            "cancel_modrinth_install",
         ]),
     ))
     .unwrap();

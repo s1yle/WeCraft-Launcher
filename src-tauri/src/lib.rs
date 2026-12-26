@@ -11,6 +11,7 @@ mod java;
 mod launch;
 mod logging;
 mod modloader;
+mod modrinth;
 mod render;
 mod shared;
 mod system;
@@ -218,6 +219,12 @@ pub fn run() {
             shared::commands::greet,
             get_system_info,
             get_bootstrap_data,
+            modrinth::search_modrinth_projects,
+            modrinth::get_modrinth_project_versions,
+            modrinth::fetch_modrinth_icon,
+            modrinth::get_installed_modrinth_mods,
+            modrinth::install_modrinth_version,
+            modrinth::cancel_modrinth_install,
             // 窗口管理
             window::save_window_position,
             window::load_window_position,

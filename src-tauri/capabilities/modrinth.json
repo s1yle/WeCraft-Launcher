@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "modrinth",
+  "description": "Allows searching, inspecting and installing Modrinth mods into game instances",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-search-modrinth-projects",
+    "allow-get-modrinth-project-versions",
+    "allow-fetch-modrinth-icon",
+    "allow-get-installed-modrinth-mods",
+    "allow-install-modrinth-version",
+    "allow-cancel-modrinth-install"
+  ]
+}

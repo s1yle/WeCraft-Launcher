@@ -51,6 +51,7 @@ const GameWorlds = lazy(() => import('../pages/Game/GameSettings/GameWorlds'));
 const GameList = lazy(() => import('../pages/Game/GameList'));
 const DownloadGame = lazy(() => import('../pages/Download/DownloadGame'));
 const DownloadModpack = lazy(() => import('../pages/Download/DownloadModpack'));
+const DownloadMods = lazy(() => import('../pages/Download/DownloadMods'));
 const DownloadProgress = lazy(() => import('../pages/Download/DownloadProgress'));
 const VersionDetailWithInstall = lazy(() => import('../pages/Download/VersionDetailWithInstall'));
 const AppearanceSettings = lazy(() => import('../pages/Settings/AppearanceSettings'));
@@ -394,6 +395,18 @@ export const routes: RouteConfig[] = [
         menu: {
           id: 'download-modpack',
           icon: <Package className="w-4 h-4" />,
+        },
+      },
+      {
+        path: '/download/mod',
+        component: DownloadMods,
+        header: { type: SidebarType.SECONDARY, title: '模组下载', titleI18nKey: 'sidebar.downloadMod' },
+        sidebarGroup: SidebarGroup.GAME,
+        parentPath: '/',
+        ownSidebar: true,
+        menu: {
+          id: 'download-mod',
+          icon: <Puzzle className="w-4 h-4" />,
         },
       },
     ]
