@@ -11,6 +11,8 @@
     "allow-fetch-modrinth-icon",
     "allow-get-installed-modrinth-mods",
     "allow-install-modrinth-version",
-    "allow-cancel-modrinth-install"
+    "allow-cancel-modrinth-install",
+    "allow-check-modrinth-mod-updates",
+    "allow-update-modrinth-mods"
   ]
 }

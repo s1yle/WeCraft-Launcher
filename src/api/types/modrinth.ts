@@ -58,6 +58,52 @@ export interface InstalledModrinthMod {
   sha512: string | null;
   name: string | null;
   installedAt: number;
+  versionNumber?: string | null;
+  versionType?: string | null;
+  datePublished?: string | null;
+}
+
+export interface ModrinthModUpdateInfo {
+  projectId: string;
+  currentVersionId: string;
+  currentFilename: string;
+  currentName: string | null;
+  currentVersionNumber: string | null;
+  latestVersionId: string;
+  latestVersionNumber: string;
+  latestVersionType: string;
+  latestName: string;
+  latestFilename: string;
+  latestFileSize: number;
+  latestDatePublished: string;
+}
+
+export interface ModrinthModUpdateFailure {
+  projectId: string;
+  filename: string;
+  message: string;
+}
+
+export interface ModrinthModUpdateCheckResult {
+  checked: number;
+  upToDate: number;
+  failed: number;
+  updates: ModrinthModUpdateInfo[];
+  errors: ModrinthModUpdateFailure[];
+}
+
+export interface ModrinthUpdateProgress {
+  taskId: string;
+  gameName: string;
+  status: ModrinthInstallStatus;
+  percent: number;
+  stage: string;
+  currentFile: string | null;
+  currentIndex: number;
+  totalCount: number;
+  updatedProjects: string[];
+  failedProjects: string[];
+  message: string;
 }
 
 export type ModrinthInstallStatus = 'running' | 'completed' | 'error' | 'cancelled';

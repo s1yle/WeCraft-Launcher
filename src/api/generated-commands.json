@@ -7,6 +7,7 @@
   "cancel_download",
   "cancel_modrinth_install",
   "cancel_version_download",
+  "check_modrinth_mod_updates",
   "clear_completed_tasks",
   "clear_login_state",
   "create_game",
@@ -88,5 +89,6 @@
   "update_game",
   "update_game_settings",
   "update_global_game_settings",
+  "update_modrinth_mods",
   "validate_game"
 ]

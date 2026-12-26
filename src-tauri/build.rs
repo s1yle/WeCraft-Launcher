@@ -146,6 +146,8 @@ fn main() {
             "get_installed_modrinth_mods",
             "install_modrinth_version",
             "cancel_modrinth_install",
+            "check_modrinth_mod_updates",
+            "update_modrinth_mods",
         ]),
     ))
     .unwrap();

@@ -13,6 +13,8 @@ use sha1::Sha1;
 use sha2::{Digest, Sha512};
 use tauri::{AppHandle, Emitter, State};
 use tokio::io::AsyncWriteExt;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::app_context::AppContext;
@@ -202,6 +204,12 @@ pub struct InstalledModrinthMod {
     pub sha512: Option<String>,
     pub name: Option<String>,
     pub installed_at: i64,
+    #[serde(default)]
+    pub version_number: Option<String>,
+    #[serde(default)]
+    pub version_type: Option<String>,
+    #[serde(default)]
+    pub date_published: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -219,6 +227,57 @@ pub struct ModrinthInstallProgress {
     pub skipped_count: u32,
     pub message: String,
     pub installed_projects: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModrinthModUpdateInfo {
+    pub project_id: String,
+    pub current_version_id: String,
+    pub current_filename: String,
+    pub current_name: Option<String>,
+    pub current_version_number: Option<String>,
+    pub latest_version_id: String,
+    pub latest_version_number: String,
+    pub latest_version_type: String,
+    pub latest_name: String,
+    pub latest_filename: String,
+    pub latest_file_size: u64,
+    pub latest_date_published: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModrinthModUpdateFailure {
+    pub project_id: String,
+    pub filename: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ModrinthModUpdateCheckResult {
+    pub checked: usize,
+    pub up_to_date: usize,
+    pub failed: usize,
+    pub updates: Vec<ModrinthModUpdateInfo>,
+    pub errors: Vec<ModrinthModUpdateFailure>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModrinthUpdateProgress {
+    pub task_id: String,
+    pub game_name: String,
+    pub status: String,
+    pub percent: u32,
+    pub stage: String,
+    pub current_file: Option<String>,
+    pub current_index: u32,
+    pub total_count: u32,
+    pub updated_projects: Vec<String>,
+    pub failed_projects: Vec<String>,
+    pub message: String,
 }
 
 fn valid_filter_token(s: &str) -> bool {
@@ -365,6 +424,65 @@ fn pick_best_version(
         .cloned()
 }
 
+fn select_update_candidate(
+    versions: &[ModrinthVersionInfo],
+    installed: &InstalledModrinthMod,
+    game_version: Option<&str>,
+    loader: Option<&str>,
+) -> Option<ModrinthVersionInfo> {
+    let installed_ts = installed
+        .date_published
+        .as_deref()
+        .map(published_timestamp_ms)
+        .unwrap_or(0);
+    let release_only = installed.version_type.as_deref() == Some("release");
+    versions
+        .iter()
+        .filter(|v| {
+            v.file.is_some()
+                && v.id != installed.version_id
+                && version_matches(v, game_version, loader)
+        })
+        .filter(|v| !release_only || v.version_type == "release")
+        .filter(|v| {
+            if installed_ts > 0 {
+                published_timestamp_ms(&v.date_published) > installed_ts
+            } else {
+                true
+            }
+        })
+        .max_by(|a, b| {
+            version_type_rank(&b.version_type)
+                .cmp(&version_type_rank(&a.version_type))
+                .then_with(|| {
+                    published_timestamp_ms(&a.date_published)
+                        .cmp(&published_timestamp_ms(&b.date_published))
+                })
+        })
+        .cloned()
+}
+
+fn build_update_info(
+    installed: &InstalledModrinthMod,
+    latest: &ModrinthVersionInfo,
+) -> Option<ModrinthModUpdateInfo> {
+    let file = latest.file.as_ref()?;
+    Some(ModrinthModUpdateInfo {
+        project_id: installed.project_id.clone(),
+        current_version_id: installed.version_id.clone(),
+        current_filename: installed.filename.clone(),
+        current_name: installed.name.clone(),
+        current_version_number: installed.version_number.clone(),
+        latest_version_id: latest.id.clone(),
+        latest_version_number: latest.version_number.clone(),
+        latest_version_type: latest.version_type.clone(),
+        latest_name: latest.name.clone(),
+        latest_filename: file.filename.clone(),
+        latest_file_size: file.size,
+        latest_date_published: latest.date_published.clone(),
+    })
+}
+
 fn choose_dep_version(
     project_versions: &[ModrinthVersionInfo],
     pinned: Option<ModrinthVersionInfo>,
@@ -494,6 +612,9 @@ struct PlannedFile {
     project_id: String,
     version_id: String,
     version_name: String,
+    version_number: String,
+    version_type: String,
+    date_published: String,
     file: ModrinthFileInfo,
 }
 
@@ -864,6 +985,9 @@ async fn run_install_task(
                     project_id: v.project_id.clone(),
                     version_id: v.id.clone(),
                     version_name: v.name.clone(),
+                    version_number: v.version_number.clone(),
+                    version_type: v.version_type.clone(),
+                    date_published: v.date_published.clone(),
                     file: file.clone(),
                 });
             }
@@ -1012,6 +1136,9 @@ async fn run_install_task(
                 sha512: item.file.sha512.clone(),
                 name: Some(item.version_name.clone()),
                 installed_at: now_secs,
+                version_number: Some(item.version_number.clone()),
+                version_type: Some(item.version_type.clone()),
+                date_published: Some(item.date_published.clone()),
             });
         }
 
@@ -1039,6 +1166,9 @@ async fn run_install_task(
                     sha512: skipped_item.file.sha512.clone(),
                     name: Some(skipped_item.version_name.clone()),
                     installed_at: now_secs,
+                    version_number: Some(skipped_item.version_number.clone()),
+                    version_type: Some(skipped_item.version_type.clone()),
+                    date_published: Some(skipped_item.date_published.clone()),
                 });
             }
         }
@@ -1330,6 +1460,583 @@ pub fn cancel_modrinth_install(task_id: String) -> Result<String, String> {
     }
 }
 
+enum UpdateCheckOutcome {
+    Update(ModrinthModUpdateInfo),
+    UpToDate,
+    Failed(ModrinthModUpdateFailure),
+}
+
+#[tauri::command]
+pub async fn check_modrinth_mod_updates(
+    game_name: String,
+    game_version: Option<String>,
+    loader: Option<String>,
+    app_context: State<'_, AppContext>,
+) -> Result<ModrinthModUpdateCheckResult, String> {
+    let mods_dir = resolve_game_mods_dir(app_context.inner(), &game_name)?;
+    let scan_dir = mods_dir.clone();
+    let installed: Vec<InstalledModrinthMod> = tokio::task::spawn_blocking(move || {
+        read_manifest(&scan_dir)
+            .into_iter()
+            .filter(|e| {
+                !e.project_id.is_empty()
+                    && sanitize_jar_filename(&e.filename).is_ok()
+                    && scan_dir.join(&e.filename).is_file()
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| format!("读取模组清单失败: {}", e))?;
+
+    if installed.is_empty() {
+        return Ok(ModrinthModUpdateCheckResult::default());
+    }
+
+    let client = http_client(25)?;
+    let semaphore = Arc::new(Semaphore::new(6));
+    let mut join_set: JoinSet<UpdateCheckOutcome> = JoinSet::new();
+    for entry in installed {
+        let permit = semaphore
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|e| format!("并发控制异常: {}", e))?;
+        let client_c = client.clone();
+        let gv = game_version.clone();
+        let ld = loader.clone();
+        join_set.spawn(async move {
+            let _permit = permit;
+            let versions = match fetch_project_versions_api(
+                &client_c,
+                &entry.project_id,
+                gv.as_deref(),
+                ld.as_deref(),
+            )
+            .await
+            {
+                Ok(v) => v,
+                Err(e) => {
+                    return UpdateCheckOutcome::Failed(ModrinthModUpdateFailure {
+                        project_id: entry.project_id.clone(),
+                        filename: entry.filename.clone(),
+                        message: e,
+                    })
+                }
+            };
+            match select_update_candidate(&versions, &entry, gv.as_deref(), ld.as_deref())
+                .and_then(|latest| build_update_info(&entry, &latest))
+            {
+                Some(info) => UpdateCheckOutcome::Update(info),
+                None => UpdateCheckOutcome::UpToDate,
+            }
+        });
+    }
+
+    let mut result = ModrinthModUpdateCheckResult::default();
+    while let Some(joined) = join_set.join_next().await {
+        match joined {
+            Ok(UpdateCheckOutcome::Update(info)) => result.updates.push(info),
+            Ok(UpdateCheckOutcome::UpToDate) => result.up_to_date += 1,
+            Ok(UpdateCheckOutcome::Failed(err)) => result.errors.push(err),
+            Err(e) => {
+                result.errors.push(ModrinthModUpdateFailure {
+                    project_id: String::new(),
+                    filename: String::new(),
+                    message: format!("检查子任务异常: {}", e),
+                });
+            }
+        }
+    }
+    result.checked = result.updates.len() + result.up_to_date + result.errors.len();
+    result.failed = result.errors.len();
+    result.updates.sort_by(|a, b| {
+        let an = a.current_name.as_deref().unwrap_or(&a.current_filename);
+        let bn = b.current_name.as_deref().unwrap_or(&b.current_filename);
+        an.to_lowercase().cmp(&bn.to_lowercase())
+    });
+    Ok(result)
+}
+
+struct UpdatePlan {
+    installed: InstalledModrinthMod,
+    target: ModrinthVersionInfo,
+    file: ModrinthFileInfo,
+}
+
+fn emit_update_progress(app: &AppHandle, p: &ModrinthUpdateProgress) {
+    let _ = app.emit("modrinth-update-progress", p);
+}
+
+fn emit_update_failed(app: &AppHandle, task_id: &str, game_name: &str, cancelled: bool, message: String) {
+    emit_update_progress(
+        app,
+        &ModrinthUpdateProgress {
+            task_id: task_id.to_string(),
+            game_name: game_name.to_string(),
+            status: if cancelled { "cancelled" } else { "error" }.to_string(),
+            percent: 0,
+            stage: "done".to_string(),
+            current_file: None,
+            current_index: 0,
+            total_count: 0,
+            updated_projects: vec![],
+            failed_projects: vec![],
+            message,
+        },
+    );
+}
+
+fn apply_downloaded_updates(
+    mods_dir: &Path,
+    downloaded: &[(UpdatePlan, PathBuf)],
+    old_manifest: &[InstalledModrinthMod],
+    now_secs: i64,
+) -> Result<(Vec<InstalledModrinthMod>, Vec<InstalledModrinthMod>, Vec<ModrinthModUpdateFailure>), String> {
+    let mut new_entries: Vec<InstalledModrinthMod> = Vec::new();
+    let mut failures: Vec<ModrinthModUpdateFailure> = Vec::new();
+    let mut backups: Vec<PathBuf> = Vec::new();
+
+    for (plan, part_path) in downloaded {
+        let fail = |message: String| ModrinthModUpdateFailure {
+            project_id: plan.installed.project_id.clone(),
+            filename: plan.installed.filename.clone(),
+            message,
+        };
+        let target_name = match sanitize_jar_filename(&plan.file.filename) {
+            Ok(n) => n,
+            Err(e) => {
+                let _ = fs::remove_file(part_path);
+                failures.push(fail(e));
+                continue;
+            }
+        };
+        let target_path = mods_dir.join(&target_name);
+        let other_owner = old_manifest
+            .iter()
+            .any(|e| e.project_id != plan.installed.project_id && e.filename == target_name);
+        if other_owner {
+            let _ = fs::remove_file(part_path);
+            failures.push(fail(format!(
+                "目标文件名 {} 已被其他模组占用，已跳过更新",
+                target_name
+            )));
+            continue;
+        }
+        let owned_target = old_manifest.iter().any(|e| {
+            e.project_id == plan.installed.project_id && e.filename == target_name
+        });
+        if target_path.exists() && target_name != plan.installed.filename && !owned_target {
+            let _ = fs::remove_file(part_path);
+            failures.push(fail(format!(
+                "mods 目录已存在同名文件 {}，为避免覆盖手动文件已跳过更新",
+                target_name
+            )));
+            continue;
+        }
+
+        let backup = target_path.with_file_name(format!(".{}.wecraft-bak", target_name));
+        let had_target = target_path.exists();
+        if had_target {
+            let _ = fs::remove_file(&backup);
+            if let Err(e) = fs::rename(&target_path, &backup) {
+                let _ = fs::remove_file(part_path);
+                failures.push(fail(format!("备份旧文件 {} 失败: {}", target_name, e)));
+                continue;
+            }
+        }
+        if let Err(e) = fs::rename(part_path, &target_path) {
+            if had_target && backup.exists() {
+                let _ = fs::rename(&backup, &target_path);
+            }
+            let _ = fs::remove_file(part_path);
+            failures.push(fail(format!("替换模组文件 {} 失败: {}", target_name, e)));
+            continue;
+        }
+        if had_target {
+            backups.push(backup);
+        }
+
+        if plan.installed.filename != target_name
+            && sanitize_jar_filename(&plan.installed.filename).is_ok()
+        {
+            let old_path = mods_dir.join(&plan.installed.filename);
+            if old_path.is_file() {
+                let _ = fs::remove_file(&old_path);
+            }
+        }
+
+        new_entries.push(InstalledModrinthMod {
+            project_id: plan.installed.project_id.clone(),
+            version_id: plan.target.id.clone(),
+            filename: target_name,
+            sha512: plan.file.sha512.clone(),
+            name: Some(plan.target.name.clone()),
+            installed_at: now_secs,
+            version_number: Some(plan.target.version_number.clone()),
+            version_type: Some(plan.target.version_type.clone()),
+            date_published: Some(plan.target.date_published.clone()),
+        });
+    }
+
+    let merged = merge_manifest_entries(old_manifest, &new_entries);
+    if !new_entries.is_empty() {
+        let manifest_text = serde_json::to_string_pretty(&merged)
+            .map_err(|e| format!("序列化模组清单失败: {}", e))?;
+        write_text_atomic(&mods_dir.join(MANIFEST_FILE), &manifest_text)?;
+    }
+    for backup in backups {
+        let _ = fs::remove_file(backup);
+    }
+
+    Ok((merged, new_entries, failures))
+}
+
+async fn run_update_task(
+    app: AppHandle,
+    game_name: String,
+    task_id: String,
+    project_ids: Vec<String>,
+    game_version: Option<String>,
+    loader: Option<String>,
+    mods_dir: PathBuf,
+    token: CancellationToken,
+) -> Result<(), String> {
+    let client = match http_client(180) {
+        Ok(c) => c,
+        Err(e) => {
+            emit_update_failed(&app, &task_id, &game_name, false, e);
+            if let Ok(mut g) = INSTALL_CANCELLATIONS.lock() {
+                g.remove(&task_id);
+            }
+            return Ok(());
+        }
+    };
+    let temp_dir = mods_dir.join(TMP_DIR_NAME).join(&task_id);
+
+    let result: Result<(Vec<String>, Vec<String>, String), String> = async {
+        let manifest = read_manifest(&mods_dir);
+        let mut targets: Vec<InstalledModrinthMod> = Vec::new();
+        let mut failures: Vec<ModrinthModUpdateFailure> = Vec::new();
+        for pid in &project_ids {
+            match manifest.iter().find(|e| e.project_id == *pid) {
+                Some(entry)
+                    if sanitize_jar_filename(&entry.filename).is_ok()
+                        && mods_dir.join(&entry.filename).is_file() =>
+                {
+                    targets.push(entry.clone());
+                }
+                Some(entry) => failures.push(ModrinthModUpdateFailure {
+                    project_id: entry.project_id.clone(),
+                    filename: entry.filename.clone(),
+                    message: "已安装的模组文件不存在，无法更新".to_string(),
+                }),
+                None => failures.push(ModrinthModUpdateFailure {
+                    project_id: pid.clone(),
+                    filename: String::new(),
+                    message: "未找到该模组的安装记录".to_string(),
+                }),
+            }
+        }
+        if targets.is_empty() {
+            return Err("没有可更新的模组记录".to_string());
+        }
+
+        emit_update_progress(
+            &app,
+            &ModrinthUpdateProgress {
+                task_id: task_id.clone(),
+                game_name: game_name.clone(),
+                status: "running".to_string(),
+                percent: 4,
+                stage: "resolving".to_string(),
+                current_file: None,
+                current_index: 0,
+                total_count: targets.len() as u32,
+                updated_projects: vec![],
+                failed_projects: vec![],
+                message: "正在查询最新兼容版本...".to_string(),
+            },
+        );
+
+        let semaphore = Arc::new(Semaphore::new(4));
+        let mut join_set: JoinSet<Result<UpdatePlan, ModrinthModUpdateFailure>> = JoinSet::new();
+        for entry in targets {
+            let permit = semaphore
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|e| format!("并发控制异常: {}", e))?;
+            let client_c = client.clone();
+            let gv = game_version.clone();
+            let ld = loader.clone();
+            join_set.spawn(async move {
+                let _permit = permit;
+                let versions = fetch_project_versions_api(
+                    &client_c,
+                    &entry.project_id,
+                    gv.as_deref(),
+                    ld.as_deref(),
+                )
+                .await
+                .map_err(|e| ModrinthModUpdateFailure {
+                    project_id: entry.project_id.clone(),
+                    filename: entry.filename.clone(),
+                    message: e,
+                })?;
+                let candidate = select_update_candidate(&versions, &entry, gv.as_deref(), ld.as_deref())
+                    .ok_or_else(|| ModrinthModUpdateFailure {
+                        project_id: entry.project_id.clone(),
+                        filename: entry.filename.clone(),
+                        message: "已是最新兼容版本".to_string(),
+                    })?;
+                let file = candidate.file.clone().ok_or_else(|| ModrinthModUpdateFailure {
+                    project_id: entry.project_id.clone(),
+                    filename: entry.filename.clone(),
+                    message: "最新版本缺少可下载文件".to_string(),
+                })?;
+                Ok(UpdatePlan {
+                    installed: entry,
+                    target: candidate,
+                    file,
+                })
+            });
+        }
+        let mut plans: Vec<UpdatePlan> = Vec::new();
+        while let Some(joined) = join_set.join_next().await {
+            if token.is_cancelled() {
+                join_set.abort_all();
+                while join_set.join_next().await.is_some() {}
+                return Err("__CANCELLED__".to_string());
+            }
+            match joined {
+                Ok(Ok(plan)) => plans.push(plan),
+                Ok(Err(failure)) => failures.push(failure),
+                Err(e) => return Err(format!("查询更新版本失败: {}", e)),
+            }
+        }
+        plans.sort_by(|a, b| a.installed.filename.cmp(&b.installed.filename));
+        if plans.is_empty() {
+            if failures.is_empty() {
+                return Err("所有模组已是最新版本".to_string());
+            }
+            return Err(format!(
+                "没有可更新的模组（{} 个检查失败）",
+                failures.len()
+            ));
+        }
+
+        tokio::fs::create_dir_all(&temp_dir)
+            .await
+            .map_err(|e| format!("创建临时下载目录失败: {}", e))?;
+        let total_count = plans.len() as u32;
+        let total_bytes: u64 = plans.iter().map(|p| p.file.size.max(1)).sum::<u64>().max(1);
+        let mut done_bytes: u64 = 0;
+        let mut downloaded: Vec<(UpdatePlan, PathBuf)> = Vec::new();
+
+        for (idx, plan) in plans.into_iter().enumerate() {
+            if token.is_cancelled() {
+                return Err("__CANCELLED__".to_string());
+            }
+            let part_path = temp_dir.join(format!("{}.part", idx));
+            let file_size = plan.file.size.max(1);
+            let base_done = done_bytes;
+            let fname = plan.file.filename.clone();
+            let cur_idx = (idx + 1) as u32;
+            let app_ref = &app;
+            let task_ref = &task_id;
+            let game_ref = &game_name;
+            let last_emit = Mutex::new(std::time::Instant::now());
+            let bytes_cb = move |received: u64| {
+                if last_emit
+                    .lock()
+                    .map(|mut g| {
+                        let now = std::time::Instant::now();
+                        if now.duration_since(*g) >= Duration::from_millis(200) {
+                            *g = now;
+                            true
+                        } else {
+                            false
+                        }
+                    })
+                    .unwrap_or(false)
+                {
+                    let ratio = ((base_done + received) as f64 / total_bytes as f64).min(1.0);
+                    let percent = (10.0 + ratio * 70.0) as u32;
+                    emit_update_progress(
+                        app_ref,
+                        &ModrinthUpdateProgress {
+                            task_id: task_ref.clone(),
+                            game_name: game_ref.clone(),
+                            status: "running".to_string(),
+                            percent: percent.min(80),
+                            stage: "downloading".to_string(),
+                            current_file: Some(fname.clone()),
+                            current_index: cur_idx,
+                            total_count,
+                            updated_projects: vec![],
+                            failed_projects: vec![],
+                            message: format!(
+                                "正在下载更新 {} ({}/{})",
+                                fname, cur_idx, total_count
+                            ),
+                        },
+                    );
+                }
+            };
+            match download_and_hash_file(&client, &plan.file, &part_path, &token, bytes_cb).await {
+                Ok(()) => {
+                    done_bytes += file_size;
+                    downloaded.push((plan, part_path));
+                }
+                Err(e) => {
+                    if e == "已取消" || token.is_cancelled() {
+                        return Err("__CANCELLED__".to_string());
+                    }
+                    failures.push(ModrinthModUpdateFailure {
+                        project_id: plan.installed.project_id.clone(),
+                        filename: plan.installed.filename.clone(),
+                        message: e,
+                    });
+                }
+            }
+        }
+
+        if downloaded.is_empty() {
+            return Err(format!(
+                "所有模组更新下载失败（{} 个失败）",
+                failures.len()
+            ));
+        }
+
+        emit_update_progress(
+            &app,
+            &ModrinthUpdateProgress {
+                task_id: task_id.clone(),
+                game_name: game_name.clone(),
+                status: "running".to_string(),
+                percent: 85,
+                stage: "installing".to_string(),
+                current_file: None,
+                current_index: total_count,
+                total_count,
+                updated_projects: vec![],
+                failed_projects: vec![],
+                message: "正在替换模组文件并更新清单...".to_string(),
+            },
+        );
+
+        let old_manifest = read_manifest(&mods_dir);
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let (_merged, applied, apply_failures) =
+            apply_downloaded_updates(&mods_dir, &downloaded, &old_manifest, now_secs)?;
+        failures.extend(apply_failures);
+
+        let _ = fs::remove_dir_all(&temp_dir);
+        if let Some(parent_tmp) = temp_dir.parent() {
+            let _ = fs::remove_dir(parent_tmp);
+        }
+
+        let updated_projects: Vec<String> = applied.iter().map(|e| e.project_id.clone()).collect();
+        let mut failed_projects: Vec<String> = failures.iter().map(|f| f.project_id.clone()).collect();
+        failed_projects.sort();
+        failed_projects.dedup();
+        let msg = if failures.is_empty() {
+            format!("更新完成：已更新 {} 个模组", updated_projects.len())
+        } else {
+            format!(
+                "更新完成：已更新 {} 个模组，{} 个失败",
+                updated_projects.len(),
+                failures.len()
+            )
+        };
+        Ok((updated_projects, failed_projects, msg))
+    }
+    .await;
+
+    match result {
+        Ok((updated, failed, msg)) => {
+            emit_update_progress(
+                &app,
+                &ModrinthUpdateProgress {
+                    task_id: task_id.clone(),
+                    game_name: game_name.clone(),
+                    status: "completed".to_string(),
+                    percent: 100,
+                    stage: "done".to_string(),
+                    current_file: None,
+                    current_index: updated.len() as u32,
+                    total_count: updated.len() as u32,
+                    updated_projects: updated,
+                    failed_projects: failed,
+                    message: msg,
+                },
+            );
+        }
+        Err(e) => {
+            let cancelled = e == "__CANCELLED__";
+            let _ = fs::remove_dir_all(&temp_dir);
+            emit_update_failed(
+                &app,
+                &task_id,
+                &game_name,
+                cancelled,
+                if cancelled {
+                    "已取消更新，已清理临时文件".to_string()
+                } else {
+                    e
+                },
+            );
+        }
+    }
+
+    if let Ok(mut g) = INSTALL_CANCELLATIONS.lock() {
+        g.remove(&task_id);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn update_modrinth_mods(
+    game_name: String,
+    project_ids: Vec<String>,
+    game_version: Option<String>,
+    loader: Option<String>,
+    app: AppHandle,
+    app_context: State<'_, AppContext>,
+) -> Result<String, String> {
+    if project_ids.is_empty() {
+        return Err("未指定要更新的模组".to_string());
+    }
+    let mods_dir = resolve_game_mods_dir(app_context.inner(), &game_name)?;
+    let task_id = format!("mu-{}", uuid::Uuid::new_v4().simple());
+    let token = CancellationToken::new();
+    INSTALL_CANCELLATIONS
+        .lock()
+        .map_err(|_| "内部状态锁异常".to_string())?
+        .insert(task_id.clone(), token.clone());
+
+    let app_bg = app.clone();
+    let tid_bg = task_id.clone();
+    let game_bg = game_name.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = run_update_task(
+            app_bg,
+            game_bg,
+            tid_bg,
+            project_ids,
+            game_version,
+            loader,
+            mods_dir,
+            token,
+        )
+        .await;
+    });
+    Ok(task_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1507,6 +2214,9 @@ mod tests {
             project_id: "P1".into(),
             version_id: "v1".into(),
             version_name: "modA".into(),
+            version_number: "1.0".into(),
+            version_type: "release".into(),
+            date_published: "2025-01-01T00:00:00Z".into(),
             file: p1.file.clone().unwrap(),
         }];
 
@@ -1527,6 +2237,9 @@ mod tests {
             sha512: Some("old-hash".into()),
             name: None,
             installed_at: 1,
+            version_number: None,
+            version_type: None,
+            date_published: None,
         }];
         let (dl2, _) = plan_file_actions(&planned, &conflict_map, &manifest).unwrap();
         assert_eq!(dl2.len(), 1);
@@ -1541,6 +2254,7 @@ mod tests {
         let a = InstalledModrinthMod {
             project_id: "P1".into(), version_id: "1".into(), filename: "a.jar".into(),
             sha512: None, name: None, installed_at: 1,
+            version_number: None, version_type: None, date_published: None,
         };
         let b = InstalledModrinthMod { version_id: "2".into(), filename: "b.jar".into(), ..a.clone() };
         let c = InstalledModrinthMod { project_id: "P2".into(), ..a.clone() };
@@ -1604,5 +2318,138 @@ mod tests {
         assert!(err.contains("SHA-512"));
 
         let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn update_candidate_selection_respects_channel_and_newer_timestamps() {
+        let installed_release = InstalledModrinthMod {
+            project_id: "P".into(),
+            version_id: "v-old".into(),
+            filename: "mod-old.jar".into(),
+            sha512: None,
+            name: Some("Mod".into()),
+            installed_at: 1,
+            version_number: Some("1.0".into()),
+            version_type: Some("release".into()),
+            date_published: Some("2025-01-01T00:00:00Z".into()),
+        };
+        let mk = |id: &str, vt: &str, date: &str| {
+            make_version(id, "P", vt, date, &["1.20.1"], &["fabric"], &format!("{}.jar", id))
+        };
+        let versions = vec![
+            mk("v-old", "release", "2025-01-01T00:00:00Z"),
+            mk("v-older-release", "release", "2024-01-01T00:00:00Z"),
+            mk("v-new-release", "release", "2025-06-01T00:00:00Z"),
+            mk("v-newer-beta", "beta", "2025-07-01T00:00:00Z"),
+        ];
+        let chosen = select_update_candidate(&versions, &installed_release, Some("1.20.1"), Some("fabric"))
+            .expect("should pick newer release");
+        assert_eq!(chosen.id, "v-new-release");
+
+        let only_beta = vec![
+            mk("v-old", "release", "2025-01-01T00:00:00Z"),
+            mk("v-newer-beta", "beta", "2025-07-01T00:00:00Z"),
+        ];
+        assert!(select_update_candidate(&only_beta, &installed_release, Some("1.20.1"), Some("fabric")).is_none());
+
+        let installed_beta = InstalledModrinthMod {
+            version_id: "v-beta".into(),
+            version_type: Some("beta".into()),
+            date_published: Some("2025-05-01T00:00:00Z".into()),
+            ..installed_release.clone()
+        };
+        let beta_versions = vec![
+            mk("v-beta", "beta", "2025-05-01T00:00:00Z"),
+            mk("v-rel", "release", "2025-06-01T00:00:00Z"),
+            mk("v-beta2", "beta", "2025-07-01T00:00:00Z"),
+        ];
+        let chosen_beta = select_update_candidate(&beta_versions, &installed_beta, Some("1.20.1"), Some("fabric"))
+            .expect("beta user can move to newer release");
+        assert_eq!(chosen_beta.id, "v-rel");
+
+        let legacy = InstalledModrinthMod {
+            version_id: "v-old".into(),
+            version_type: None,
+            date_published: None,
+            ..installed_release.clone()
+        };
+        let legacy_chosen = select_update_candidate(&versions, &legacy, Some("1.20.1"), Some("fabric"))
+            .expect("legacy manifest falls back to best candidate");
+        assert_eq!(legacy_chosen.id, "v-new-release");
+
+        assert!(select_update_candidate(
+            &[mk("v-other-mc", "release", "2025-09-01T00:00:00Z")],
+            &installed_release,
+            Some("1.21"),
+            Some("fabric")
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn apply_updates_replaces_old_jar_updates_manifest_and_blocks_conflicts() {
+        let dir = std::env::temp_dir().join(format!("wecraft-mr-upd-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("old.jar"), b"old").unwrap();
+        let old_manifest = vec![InstalledModrinthMod {
+            project_id: "P1".into(),
+            version_id: "v1".into(),
+            filename: "old.jar".into(),
+            sha512: Some("oldsha".into()),
+            name: Some("Old".into()),
+            installed_at: 1,
+            version_number: Some("1.0".into()),
+            version_type: Some("release".into()),
+            date_published: Some("2025-01-01T00:00:00Z".into()),
+        }];
+        let part1 = dir.join("new.part");
+        fs::write(&part1, b"new-jar-content").unwrap();
+        let target = make_version("v2", "P1", "release", "2025-06-01T00:00:00Z", &["1.20.1"], &["fabric"], "new.jar");
+        let plan = UpdatePlan {
+            installed: old_manifest[0].clone(),
+            target: target.clone(),
+            file: target.file.clone().unwrap(),
+        };
+        let (merged, applied, failures) =
+            apply_downloaded_updates(&dir, &[(plan, part1)], &old_manifest, 999).unwrap();
+        assert!(failures.is_empty());
+        assert_eq!(applied.len(), 1);
+        assert!(dir.join("new.jar").is_file());
+        assert!(!dir.join("old.jar").exists());
+        assert_eq!(fs::read(dir.join("new.jar")).unwrap(), b"new-jar-content");
+        let entry = merged.iter().find(|e| e.project_id == "P1").unwrap();
+        assert_eq!(entry.version_id, "v2");
+        assert_eq!(entry.version_number.as_deref(), Some("1.0-v2"));
+        assert_eq!(entry.version_type.as_deref(), Some("release"));
+        assert_eq!(read_manifest(&dir)[0].version_id, "v2");
+
+        fs::write(dir.join("manual.jar"), b"user").unwrap();
+        let part2 = dir.join("p2.part");
+        fs::write(&part2, b"new2").unwrap();
+        let target2 = make_version("v3", "P2", "release", "2025-07-01T00:00:00Z", &["1.20.1"], &["fabric"], "manual.jar");
+        let old2 = InstalledModrinthMod {
+            project_id: "P2".into(),
+            version_id: "v2x".into(),
+            filename: "p2-old.jar".into(),
+            sha512: None,
+            name: None,
+            installed_at: 1,
+            version_number: None,
+            version_type: None,
+            date_published: None,
+        };
+        let on_disk = read_manifest(&dir);
+        let plan2 = UpdatePlan {
+            installed: old2,
+            target: target2.clone(),
+            file: target2.file.unwrap(),
+        };
+        let (_, applied2, failures2) =
+            apply_downloaded_updates(&dir, &[(plan2, part2)], &on_disk, 1000).unwrap();
+        assert!(applied2.is_empty());
+        assert_eq!(failures2.len(), 1);
+        assert_eq!(fs::read(dir.join("manual.jar")).unwrap(), b"user");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

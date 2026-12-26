@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Layers,
   AlertCircle,
+  ArrowUpCircle,
 } from 'lucide-react';
 import {
   Page,
@@ -34,6 +35,9 @@ import {
   invokeInstallModrinthVersion,
   invokeCancelModrinthInstall,
   listenModrinthInstallProgress,
+  invokeCheckModrinthModUpdates,
+  invokeUpdateModrinthMods,
+  listenModrinthUpdateProgress,
 } from '@/api/modrinth';
 import type {
   InstalledModrinthMod,
@@ -43,6 +47,8 @@ import type {
   ModrinthSortIndex,
   ModrinthVersionInfo,
   ModrinthInstallProgress,
+  ModrinthModUpdateCheckResult,
+  ModrinthUpdateProgress,
 } from '@/api/types/modrinth';
 import {
   formatModrinthDownloads,
@@ -166,6 +172,9 @@ const DownloadMods: React.FC = () => {
 
   const [installed, setInstalled] = useState<InstalledModrinthMod[]>([]);
   const [tasks, setTasks] = useState<Record<string, ModrinthInstallProgress>>({});
+  const [updateCheck, setUpdateCheck] = useState<ModrinthModUpdateCheckResult | null>(null);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [updateTasks, setUpdateTasks] = useState<Record<string, ModrinthUpdateProgress>>({});
   const [quickInstalling, setQuickInstalling] = useState<Record<string, boolean>>({});
   const [modal, setModal] = useState<{
     project: ModrinthSearchProject;
@@ -174,6 +183,7 @@ const DownloadMods: React.FC = () => {
   } | null>(null);
 
   const terminalHandledRef = useRef<Set<string>>(new Set());
+  const updateTerminalHandledRef = useRef<Set<string>>(new Set());
   const initialAppliedRef = useRef(false);
 
   const selectedGame = useMemo(
@@ -261,6 +271,10 @@ const DownloadMods: React.FC = () => {
     refreshInstalled();
   }, [refreshInstalled]);
 
+  useEffect(() => {
+    setUpdateCheck(null);
+  }, [targetGameName]);
+
   const installedByProject = useMemo(() => {
     const map = new Map<string, InstalledModrinthMod>();
     for (const item of installed) {
@@ -269,12 +283,33 @@ const DownloadMods: React.FC = () => {
     return map;
   }, [installed]);
 
+  const updateByProject = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const u of updateCheck?.updates ?? []) {
+      map.set(u.projectId, u.latestVersionNumber);
+    }
+    return map;
+  }, [updateCheck]);
+
   const activeTasks = useMemo(
     () =>
       Object.values(tasks)
         .filter((p) => p.gameName === targetGameName || !targetGameName)
         .sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running')),
     [tasks, targetGameName],
+  );
+
+  const activeUpdateTasks = useMemo(
+    () =>
+      Object.values(updateTasks)
+        .filter((p) => p.gameName === targetGameName || !targetGameName)
+        .sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running')),
+    [updateTasks, targetGameName],
+  );
+
+  const hasRunningUpdateTask = useMemo(
+    () => Object.values(updateTasks).some((p) => p.status === 'running'),
+    [updateTasks],
   );
 
   useEffect(() => {
@@ -291,6 +326,44 @@ const DownloadMods: React.FC = () => {
           info(t('modrinth.installCancelled'), p.message);
         } else {
           notifyError(t('modrinth.installFailed'), p.message);
+        }
+      }
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [success, info, notifyError, t, refreshInstalled]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    listenModrinthUpdateProgress((p) => {
+      setUpdateTasks((prev) => ({ ...prev, [p.taskId]: p }));
+      if (p.status !== 'running' && !updateTerminalHandledRef.current.has(p.taskId)) {
+        updateTerminalHandledRef.current.add(p.taskId);
+        if (p.status === 'completed') {
+          success(t('modrinth.updateSuccess'), p.message);
+          refreshInstalled();
+          setUpdateCheck((prev) => {
+            if (!prev) return prev;
+            const updatedSet = new Set(p.updatedProjects);
+            const remaining = prev.updates.filter((u) => !updatedSet.has(u.projectId));
+            const removed = prev.updates.length - remaining.length;
+            return {
+              ...prev,
+              updates: remaining,
+              upToDate: prev.upToDate + removed,
+              failed: prev.failed + p.failedProjects.length,
+            };
+          });
+        } else if (p.status === 'cancelled') {
+          info(t('modrinth.updateCancelled'), p.message);
+        } else {
+          notifyError(t('modrinth.updateFailed'), p.message);
         }
       }
     }).then((fn) => {
@@ -435,6 +508,75 @@ const DownloadMods: React.FC = () => {
     });
   }, []);
 
+  const handleDismissUpdateTask = useCallback((taskId: string) => {
+    setUpdateTasks((prev) => {
+      const next = { ...prev };
+      delete next[taskId];
+      return next;
+    });
+  }, []);
+
+  const handleCheckUpdates = useCallback(async () => {
+    if (!targetGameName) {
+      notifyError(t('modrinth.selectInstanceFirst'));
+      return;
+    }
+    setCheckingUpdates(true);
+    try {
+      const res = await invokeCheckModrinthModUpdates({
+        gameName: targetGameName,
+        gameVersion: gameVersion.trim() || undefined,
+        loader,
+      });
+      setUpdateCheck(res);
+      if (res.updates.length === 0 && res.failed === 0) {
+        info(t('modrinth.updatesAllUpToDate'), t('modrinth.updatesSummary', {
+          checked: res.checked,
+          upToDate: res.upToDate,
+          failed: res.failed,
+        }));
+      }
+    } catch (e) {
+      notifyError(t('modrinth.checkUpdatesFailed'), getErrorMessage(e));
+    } finally {
+      setCheckingUpdates(false);
+    }
+  }, [targetGameName, gameVersion, loader, notifyError, info, t]);
+
+  const handleUpdateMods = useCallback(
+    async (projectIds: string[]) => {
+      if (!targetGameName || projectIds.length === 0) return;
+      try {
+        const taskId = await invokeUpdateModrinthMods({
+          gameName: targetGameName,
+          projectIds,
+          gameVersion: gameVersion.trim() || undefined,
+          loader,
+        });
+        setUpdateTasks((prev) => ({
+          ...prev,
+          [taskId]: {
+            taskId,
+            gameName: targetGameName,
+            status: 'running',
+            percent: 2,
+            stage: 'resolving',
+            currentFile: null,
+            currentIndex: 0,
+            totalCount: projectIds.length,
+            updatedProjects: [],
+            failedProjects: [],
+            message: t('modrinth.updatePreparing'),
+          },
+        }));
+        success(t('modrinth.updateStarted'), t('modrinth.updateStartedHint'));
+      } catch (e) {
+        notifyError(t('modrinth.updateFailed'), getErrorMessage(e));
+      }
+    },
+    [targetGameName, gameVersion, loader, notifyError, success, t],
+  );
+
   const resultsLabel =
     result && !searchError
       ? `${t('modrinth.resultsPanelTitle')} (${result.totalHits})`
@@ -516,6 +658,125 @@ const DownloadMods: React.FC = () => {
                 </div>
               </SettingsPanel.Item>
             </PageSection>
+          )}
+        </SettingsPanel>
+      </PageSection>
+
+      <PageSection>
+        <SettingsPanel label={t('modrinth.updatesPanelTitle')} overflowHidden={false}>
+          <PageSection>
+            <SettingsPanel.Item>
+              <SettingsPanel.Row
+                label={t('modrinth.updateCheckLabel')}
+                description={t('modrinth.updateCheckHint')}
+              >
+                <div className="flex items-center gap-2 flex-wrap justify-end">
+                  <button
+                    type="button"
+                    disabled={checkingUpdates || !targetGameName}
+                    onClick={() => handleCheckUpdates()}
+                    className={btnSecondaryClass}
+                    title={!targetGameName ? t('modrinth.selectInstanceFirst') : undefined}
+                  >
+                    {checkingUpdates ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    {checkingUpdates ? t('modrinth.checkingUpdates') : t('modrinth.checkUpdatesBtn')}
+                  </button>
+                  {updateCheck && updateCheck.updates.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={hasRunningUpdateTask}
+                      onClick={() => handleUpdateMods(updateCheck.updates.map((u) => u.projectId))}
+                      className={btnPrimaryClass}
+                    >
+                      {hasRunningUpdateTask ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ArrowUpCircle className="w-3.5 h-3.5" />
+                      )}
+                      {t('modrinth.updateAllBtn', { count: updateCheck.updates.length })}
+                    </button>
+                  )}
+                </div>
+              </SettingsPanel.Row>
+            </SettingsPanel.Item>
+          </PageSection>
+
+          {updateCheck && (
+            <PageSection>
+              <SettingsPanel.Item>
+                <div className="space-y-1 py-1">
+                  <div className="text-xs text-(--color-text-secondary)">
+                    {t('modrinth.updatesSummary', {
+                      checked: updateCheck.checked,
+                      upToDate: updateCheck.upToDate,
+                      failed: updateCheck.failed,
+                    })}
+                  </div>
+                  {updateCheck.errors.length > 0 && (
+                    <div className="text-xs text-(--color-text-tertiary) flex items-start gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-(--color-primary)" />
+                      <span className="break-all">
+                        {updateCheck.errors
+                          .slice(0, 3)
+                          .map((e) => `${e.filename || e.projectId}: ${e.message}`)
+                          .join('；')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </SettingsPanel.Item>
+            </PageSection>
+          )}
+
+          {updateCheck && updateCheck.updates.length > 0 && (
+            <div className="divide-y divide-(--color-border)">
+              {updateCheck.updates.map((u) => (
+                <PageSection key={u.projectId}>
+                  <SettingsPanel.Item hoverable className="py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-medium text-(--color-text-primary) truncate">
+                            {u.currentName || u.currentFilename}
+                          </span>
+                          <VersionBadge
+                            type={versionBadgeColorType(u.latestVersionType)}
+                            label={t(`modrinth.versionType.${versionTypeLabelKey(u.latestVersionType)}`)}
+                            size="sm"
+                          />
+                        </div>
+                        <div className="text-xs text-(--color-text-tertiary) flex items-center gap-2 flex-wrap">
+                          <span>
+                            {t('modrinth.updateCurrentLabel', {
+                              version: u.currentVersionNumber || u.currentVersionId,
+                            })}
+                          </span>
+                          <span>→</span>
+                          <span className="text-(--color-text-secondary)">
+                            {t('modrinth.updateLatestLabel', { version: u.latestVersionNumber })}
+                          </span>
+                          <span className="truncate">{u.latestFilename}</span>
+                          {u.latestFileSize > 0 && <span>{formatModrinthFileSize(u.latestFileSize)}</span>}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={hasRunningUpdateTask}
+                        onClick={() => handleUpdateMods([u.projectId])}
+                        className={btnPrimaryClass}
+                      >
+                        <ArrowUpCircle className="w-3.5 h-3.5" />
+                        {t('modrinth.updateBtn')}
+                      </button>
+                    </div>
+                  </SettingsPanel.Item>
+                </PageSection>
+              ))}
+            </div>
           )}
         </SettingsPanel>
       </PageSection>
@@ -630,6 +891,56 @@ const DownloadMods: React.FC = () => {
         </PageSection>
       )}
 
+      {activeUpdateTasks.length > 0 && (
+        <PageSection>
+          <SettingsPanel label={t('modrinth.updateTasksTitle')} gap={2}>
+            {activeUpdateTasks.map((task) => (
+              <PageSection key={task.taskId}>
+                <SettingsPanel.Item>
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <ProgressBar
+                        progress={task.percent}
+                        size="sm"
+                        status={
+                          task.status === 'completed'
+                            ? 'completed'
+                            : task.status === 'error'
+                              ? 'error'
+                              : task.status === 'cancelled'
+                                ? 'idle'
+                                : 'active'
+                        }
+                        label={task.message}
+                        sublabel={`${task.gameName} · ${task.currentIndex}/${task.totalCount || '?'}`}
+                      />
+                    </div>
+                    {task.status === 'running' ? (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelTask(task.taskId)}
+                        className={btnSecondaryClass}
+                      >
+                        {t('common.cancel', '取消')}
+                      </button>
+                    ) : (
+                      <IconButton
+                        icon={X}
+                        variant="ghost"
+                        size="sm"
+                        iconSize={16}
+                        label={t('modrinth.dismissTask')}
+                        onClick={() => handleDismissUpdateTask(task.taskId)}
+                      />
+                    )}
+                  </div>
+                </SettingsPanel.Item>
+              </PageSection>
+            ))}
+          </SettingsPanel>
+        </PageSection>
+      )}
+
       <PageSection>
         <SettingsPanel label={resultsLabel} overflowHidden={false}>
           {searchError ? (
@@ -675,6 +986,13 @@ const DownloadMods: React.FC = () => {
                               <VersionBadge
                                 type="release"
                                 label={t('modrinth.installedBadge')}
+                                size="sm"
+                              />
+                            )}
+                            {installedEntry && updateByProject.has(project.projectId) && (
+                              <VersionBadge
+                                type="snapshot"
+                                label={t('modrinth.updateAvailableBadge')}
                                 size="sm"
                               />
                             )}

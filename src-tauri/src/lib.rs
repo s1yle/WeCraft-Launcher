@@ -225,6 +225,8 @@ pub fn run() {
             modrinth::get_installed_modrinth_mods,
             modrinth::install_modrinth_version,
             modrinth::cancel_modrinth_install,
+            modrinth::check_modrinth_mod_updates,
+            modrinth::update_modrinth_mods,
             // 窗口管理
             window::save_window_position,
             window::load_window_position,

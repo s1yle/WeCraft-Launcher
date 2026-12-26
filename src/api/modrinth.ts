@@ -8,6 +8,8 @@ import type {
   ModrinthSortIndex,
   ModrinthVersionInfo,
   InstalledModrinthMod,
+  ModrinthModUpdateCheckResult,
+  ModrinthUpdateProgress,
 } from './types/modrinth';
 
 const normalizeLoader = (loader?: ModrinthLoaderFilter | string | null): string | undefined => {
@@ -107,6 +109,54 @@ export const listenModrinthInstallProgress = (
   handler: (progress: ModrinthInstallProgress) => void,
 ): Promise<UnlistenFn> => {
   return listen<ModrinthInstallProgress>('modrinth-install-progress', (event) => {
+    handler(event.payload);
+  });
+};
+
+export const invokeCheckModrinthModUpdates = async (
+  params: {
+    gameName: string;
+    gameVersion?: string;
+    loader?: ModrinthLoaderFilter | string;
+  },
+  options?: InvokeOptions,
+): Promise<ModrinthModUpdateCheckResult> => {
+  return await invokeRust(
+    'check_modrinth_mod_updates',
+    {
+      gameName: params.gameName,
+      gameVersion: params.gameVersion?.trim() || null,
+      loader: normalizeLoader(params.loader) ?? null,
+    },
+    options,
+  );
+};
+
+export const invokeUpdateModrinthMods = async (
+  params: {
+    gameName: string;
+    projectIds: string[];
+    gameVersion?: string;
+    loader?: ModrinthLoaderFilter | string;
+  },
+  options?: InvokeOptions,
+): Promise<string> => {
+  return await invokeRust(
+    'update_modrinth_mods',
+    {
+      gameName: params.gameName,
+      projectIds: params.projectIds,
+      gameVersion: params.gameVersion?.trim() || null,
+      loader: normalizeLoader(params.loader) ?? null,
+    },
+    options,
+  );
+};
+
+export const listenModrinthUpdateProgress = (
+  handler: (progress: ModrinthUpdateProgress) => void,
+): Promise<UnlistenFn> => {
+  return listen<ModrinthUpdateProgress>('modrinth-update-progress', (event) => {
     handler(event.payload);
   });
 };
