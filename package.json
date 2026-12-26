@@ -10,6 +10,7 @@
     "build": "vite build",
     "check:contracts": "npx tsx scripts/generate-commands-contract.ts --check",
     "test": "vitest run",
+    "test:scripts": "node --test scripts/*.test.js",
     "preview": "vite preview",
     "tauri": "tauri",
     "version:patch": "node scripts/bump-version.js patch",

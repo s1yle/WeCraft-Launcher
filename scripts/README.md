@@ -40,10 +40,14 @@ pnpm version:beta                # alpha.x → beta.0
 # 切换到 rc
 pnpm version:rc                  # beta.x → rc.0
 
-# 发布正式版
-pnpm version:patch               # rc.x → 0.1.1
-pnpm version:minor               # 0.1.x → 0.2.0
-pnpm version:major               # 0.x.x → 1.0.0
+# 发布正式版（去掉预发布后缀，推荐用于 rc → 正式版）
+pnpm version:release             # 0.1.0-rc.1 → 0.1.0
+pnpm version:patch               # 0.1.0 → 0.1.1（若用于 rc.x 会得到下一个补丁号）
+pnpm version:minor               # 0.1.0 → 0.2.0
+pnpm version:major               # 0.1.0 → 1.0.0
+
+# 版本号脚本单元测试
+pnpm test:scripts
 ```
 
 ### 所有可用命令
@@ -52,8 +56,9 @@ pnpm version:major               # 0.x.x → 1.0.0
 |------|------|------|
 | `pnpm version:reset` | **硬重置**到 `0.1.0-alpha.1` | 早期开发阶段使用 |
 | `pnpm version:prerelease` | 递增预发布版本号 | `0.1.0-alpha.1` → `0.1.0-alpha.2` |
-| `pnpm version:beta` | 切换到 beta 阶段 | `0.1.0-alpha.5` → `0.1.0-beta.0` |
-| `pnpm version:rc` | 切换到 rc 阶段 | `0.1.0-beta.3` → `0.1.0-rc.0` |
+| `pnpm version:beta` | 切换到 beta 阶段（已在 beta 则递增序号） | `0.1.0-alpha.5` → `0.1.0-beta.0` |
+| `pnpm version:rc` | 切换到 rc 阶段（已在 rc 则递增序号） | `0.1.0-beta.3` → `0.1.0-rc.0` |
+| `pnpm version:release` | 清除预发布后缀生成正式版 | `0.1.0-rc.1` → `0.1.0` |
 | `pnpm version:patch` | 补丁版本（正式版） | `0.1.0` → `0.1.1` |
 | `pnpm version:minor` | 次版本（新功能） | `0.1.0` → `0.2.0` |
 | `pnpm version:major` | 主版本（重大变更） | `0.2.0` → `1.0.0` |
