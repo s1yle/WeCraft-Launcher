@@ -318,6 +318,57 @@ fn get_cur_font() -> Option<HashMap<FontType, SystemFont>> {
     Some(map)
 }
 
+#[cfg(target_os = "macos")]
+fn list_system_font() -> Option<Vec<SystemFont>> {
+    use std::collections::HashSet;
+    use std::fs;
+
+    let mut dirs = vec![
+        std::path::PathBuf::from("/System/Library/Fonts"),
+        std::path::PathBuf::from("/Library/Fonts"),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        dirs.push(std::path::PathBuf::from(home).join("Library/Fonts"));
+    }
+
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut fonts: Vec<SystemFont> = Vec::new();
+
+    for name in ["SF Pro", "PingFang SC", "Helvetica Neue", "Menlo", "Monaco", "Times New Roman"] {
+        if seen.insert(name.to_string()) {
+            fonts.push(SystemFont { name: name.to_string() });
+        }
+    }
+
+    for dir in dirs {
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                    if let Some(family) = stem.split('-').next() {
+                        let family = family.trim();
+                        if !family.is_empty() && seen.insert(family.to_string()) {
+                            fonts.push(SystemFont { name: family.to_string() });
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Some(fonts)
+}
+
+#[cfg(target_os = "macos")]
+fn get_cur_font() -> Option<HashMap<FontType, SystemFont>> {
+    let mut map = HashMap::new();
+    map.insert(FontType::CURRENT, SystemFont { name: "SF Pro".to_string() });
+    map.insert(FontType::SERIF, SystemFont { name: "Times New Roman".to_string() });
+    map.insert(FontType::SANS, SystemFont { name: "Helvetica Neue".to_string() });
+    map.insert(FontType::MONO, SystemFont { name: "Menlo".to_string() });
+    Some(map)
+}
+
 /// 获取当前系统字体映射（CURRENT/SERIF/SANS/MONO）
 #[tauri::command]
 pub fn get_font() -> HashMap<FontType, SystemFont> {
