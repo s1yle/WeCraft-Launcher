@@ -7,7 +7,7 @@
 ## 0. Agent 操作规范
 
 - 执行 Shell 命令前先征得同意
-- 禁止使用 git 操作（除非用户明确要求）
+- Git 分级授权（Shell 仍需先征得同意）：只读查询（status/diff/log/branch/tag -l）默认可随任务执行；本地分支创建与按路径提交的 commit 在方案确认后可执行；push、tag、删除分支/tag、rebase/reset --hard/amend、强推或任何改写历史的操作必须逐次单独明确授权。提交必须按文件路径显式暂存，禁止 `git add -A` / `git add .`
 - 修改代码前先展示方案，确认后再执行
 - 不添加注释（除非明确要求）
 

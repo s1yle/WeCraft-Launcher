@@ -2,7 +2,7 @@
 
 [![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/s1yle/WeCraft-Launcher/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
-[![Build](https://img.shields.io/github/actions/workflow/status/s1yle/WeCraft-Launcher/release.yml?label=CI)](https://github.com/s1yle/WeCraft-Launcher/actions)
+[![CI](https://img.shields.io/github/actions/workflow/status/s1yle/WeCraft-Launcher/ci.yml?branch=master&label=CI)](https://github.com/s1yle/WeCraft-Launcher/actions/workflows/ci.yml)
 
 Contains the full frontend + Rust backend source of the launcher, covering version management, download engine, Minecraft launch, UI library, theming, and accessibility.
 Code is synced on each release. Open-sourced under GPL-3.0. Community support is welcome!
@@ -20,7 +20,7 @@ Code is synced on each release. Open-sourced under GPL-3.0. Community support is
 
 - **Download**: [GitHub Releases](https://github.com/s1yle/WeCraft-Launcher/releases)
 - **Changelog**: [Changelog](docs/changelog.md)
-- **Docs**: [Docs](docs/AGENTS.md)
+- **Contributing**: [CONTRIBUTING](CONTRIBUTING.md) · [Guide](docs/GUIDE.md)
 - **Contact**: QQ Group `1077212471`
 
 ---
