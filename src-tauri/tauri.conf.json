@@ -11,6 +11,7 @@
     "removeUnusedCommands": false
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "create": false,

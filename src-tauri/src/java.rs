@@ -205,6 +205,82 @@ fn scan_java_impl(_ctx: &AppContext) -> Result<Vec<JavaInstallation>, String> {
 }
 
 // =============================================================================
+// macOS 平台实现
+// =============================================================================
+
+#[cfg(target_os = "macos")]
+fn scan_java_impl(_ctx: &AppContext) -> Result<Vec<JavaInstallation>, String> {
+    use std::collections::HashSet;
+    use std::fs;
+
+    let mut javas: Vec<JavaInstallation> = Vec::new();
+    let mut seen: HashSet<PathBuf> = HashSet::new();
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+
+    if let Ok(output) = Command::new("/usr/libexec/java_home").arg("-V").output() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        for line in stderr.lines() {
+            if let Some(home) = line.split_whitespace().last() {
+                let home_path = PathBuf::from(home);
+                if home_path.join("bin").join("java").is_file() {
+                    candidates.push(home_path);
+                }
+            }
+        }
+    }
+
+    let mut scan_roots = vec![
+        PathBuf::from("/Library/Java/JavaVirtualMachines"),
+        PathBuf::from("/opt/homebrew/Cellar"),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        scan_roots.push(PathBuf::from(home).join("Library/Java/JavaVirtualMachines"));
+    }
+    if let Ok(java_home) = std::env::var("JAVA_HOME") {
+        candidates.push(PathBuf::from(java_home));
+    }
+
+    for root in scan_roots {
+        if let Ok(entries) = fs::read_dir(&root) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.join("Contents/Home/bin/java").is_file() {
+                    candidates.push(path.join("Contents/Home"));
+                } else if path.join("bin/java").is_file() {
+                    candidates.push(path);
+                } else if path.join("libexec").is_dir() {
+                    if let Ok(sub) = fs::read_dir(path.join("libexec")) {
+                        for s in sub.filter_map(|e| e.ok()) {
+                            let p = s.path();
+                            if p.join("Contents/Home/bin/java").is_file() {
+                                candidates.push(p.join("Contents/Home"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for home in candidates {
+        let canonical = home.canonicalize().unwrap_or(home);
+        if !seen.insert(canonical.clone()) {
+            continue;
+        }
+        if let Some(info) = probe_java(&canonical.join("bin").join("java")) {
+            javas.push(info);
+        }
+    }
+
+    if javas.is_empty() {
+        Err("macOS 下未扫描到 Java 安装".to_string())
+    } else {
+        Ok(javas)
+    }
+}
+
+// =============================================================================
 // Windows 平台实现
 // =============================================================================
 
