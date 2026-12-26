@@ -12,6 +12,7 @@ mod launch;
 mod logging;
 mod modloader;
 mod modrinth;
+mod modrinth_pack;
 mod render;
 mod shared;
 mod system;
@@ -226,6 +227,11 @@ pub fn run() {
             modrinth::get_installed_modrinth_mods,
             modrinth::install_modrinth_version,
             modrinth::cancel_modrinth_install,
+            modrinth_pack::get_modrinth_pack_versions,
+            modrinth_pack::inspect_local_modpack,
+            modrinth_pack::install_modrinth_pack_from_version,
+            modrinth_pack::install_local_modpack,
+            modrinth_pack::cancel_modrinth_pack_install,
             // 窗口管理
             window::save_window_position,
             window::load_window_position,

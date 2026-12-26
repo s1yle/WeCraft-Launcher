@@ -570,5 +570,37 @@
     "appearanceDesc": "Configure window appearance and display settings",
     "download": "Download",
     "downloadDesc": "Configure download source and concurrency settings"
-  }
+  },
+    "modrinthPack": {
+      "pageTitle": "Modpack Download & Import",
+      "pageSubtitle": "Search Modrinth modpacks and install them as isolated instances, or import a local .mrpack file",
+      "importLocalBtn": "Import Local Modpack",
+      "pickLocalTitle": "Select local modpack (.mrpack / .zip)",
+      "guidePanelTitle": "How Installation Works",
+      "guideIsolated": "Modpacks are always installed into a brand-new isolated instance and never overwrite your existing saves or settings.",
+      "guideRollback": "Files are downloaded to a temporary staging folder, verified with SHA-512/SHA-1, and only then written to the instance. Cancelling or failure rolls back and removes the new instance.",
+      "guideLoaders": "Automatic installation currently supports Vanilla and Fabric. Forge / NeoForge / Quilt packs are rejected with a clear message instead of silently installing Vanilla.",
+      "resultsPanelTitle": "Modpacks",
+      "searchHint": "Enter a modpack name or keyword; leave blank to browse popular packs by the selected sort order",
+      "searchPlaceholder": "Search modpacks, e.g. Fabulously Optimized, Better MC...",
+      "noResultsTitle": "No matching modpacks found",
+      "noResultsDesc": "Try different keywords or relax the game version and loader filters",
+      "noVersionsTitle": "No downloadable modpack versions",
+      "downloadsCount": "{{count}} downloads",
+      "newInstanceTitle": "Create New Instance for Modpack",
+      "nameEmpty": "Instance name cannot be empty",
+      "nameNoOuterSpace": "Instance name cannot have leading or trailing spaces",
+      "nameInvalid": "Name cannot contain .., leading dots, or / \\ : * ? \" < > | characters, and must be at most 80 characters",
+      "nameExists": "An instance with this name already exists",
+      "preparing": "Preparing modpack installation...",
+      "installStarted": "Modpack installation started",
+      "installStartedHint": "A new isolated instance is being created and files are downloaded and verified in the background; see progress above",
+      "installSuccess": "Modpack installed",
+      "installFailed": "Modpack installation failed",
+      "installCancelled": "Modpack installation cancelled",
+      "loadVersionsFailed": "Failed to load modpack versions",
+      "noCompatibleVersion": "No modpack version matches the selected game version and loader",
+      "localImportFailed": "Failed to import local modpack",
+      "localSummaryDetail": "Pack: {{name}} · MC {{mc}} · {{loader}} · {{files}} external files (~{{size}} download). Will be installed as a new isolated instance."
+    }
 }

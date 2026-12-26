@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 use tauri::{Emitter, State};
+use tokio_util::sync::CancellationToken;
 
 /// 获取所有下载任务列表
 #[tauri::command]
@@ -159,6 +160,31 @@ pub async fn download(
     app_context: State<'_, AppContext>,
     app_handle: tauri::AppHandle,
 ) -> Result<DownloadResult, String> {
+    let version_key = options.version_id.clone();
+    let cancel_token = download_manager.register_cancellation(&version_key);
+    let result = deploy_game_version(
+        options,
+        game_manager.inner(),
+        download_manager.inner(),
+        app_context.inner(),
+        &app_handle,
+        &version_key,
+        &cancel_token,
+    )
+    .await;
+    download_manager.unregister_cancellation(&version_key);
+    result
+}
+
+pub(crate) async fn deploy_game_version(
+    options: DownloadOptions,
+    game_manager: &GameManager,
+    download_manager: &DownloadManager,
+    app_context: &AppContext,
+    app_handle: &tauri::AppHandle,
+    version_key: &str,
+    cancel_token: &CancellationToken,
+) -> Result<DownloadResult, String> {
     log_info!("========== 开始下载并部署 ==========");
     log_info!(
         "目标: {} | 版本: {} | 加载器: {:?}",
@@ -177,7 +203,7 @@ pub async fn download(
         .filter(|s| !s.is_empty())
     {
         Some(target_key) => {
-            let existing = find_existing_game(game_manager.inner(), target_key)
+            let existing = find_existing_game(game_manager, target_key)
                 .ok_or_else(|| format!("目标游戏不存在: {}", target_key))?;
             let mc = decide_target_mc_version(&existing.version_id, &options.version_id)?;
             fs::create_dir_all(app_context.game_dir(&existing.name))
@@ -216,9 +242,6 @@ pub async fn download(
         return Err("安装 Fabric 必须指定加载器版本".to_string());
     }
 
-    let version_key = options.version_id.clone();
-    let dm = download_manager.inner().clone();
-    let cancel_token = dm.register_cancellation(&version_key);
     let game_dir: PathBuf = app_context.game_dir(&game_name);
 
     let result: Result<DownloadResult, String> = async {
@@ -277,7 +300,7 @@ pub async fn download(
 
         let tracker = Arc::new(DownloadProgressTracker::new(
             app_handle.clone(),
-            &version_key,
+            version_key,
             total_bytes,
             total_files as u64,
         ));
@@ -302,14 +325,14 @@ pub async fn download(
                 let tracker = tracker.clone();
                 Some(Arc::new(move |n| tracker.add_bytes(n)))
             };
-            let downloaded = dm
+            let downloaded = download_manager
                 .download_file_if_needed(
                     &client_jar.url,
                     &dest_path,
                     client_jar.sha1.as_deref(),
                     Some(client_jar.size),
                     &bytes_cb,
-                    Some(&cancel_token),
+                    Some(cancel_token),
                 )
                 .await?;
 
@@ -343,13 +366,13 @@ pub async fn download(
             if files.is_empty() {
                 continue;
             }
-            dm.download_group_with_progress(
+            download_manager.download_group_with_progress(
                 files,
                 &dest_base,
                 phase,
                 &tracker,
                 &mut completed,
-                Some(&cancel_token),
+                Some(cancel_token),
             )
             .await?;
         }
@@ -377,13 +400,13 @@ pub async fn download(
             );
         }
 
-        dm.download_group_with_progress(
+        download_manager.download_group_with_progress(
             &manifest.assets,
             &app_context.assets_dir(),
             "downloading_assets",
             &tracker,
             &mut completed,
-            Some(&cancel_token),
+            Some(cancel_token),
         )
         .await?;
 
@@ -393,13 +416,13 @@ pub async fn download(
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent).map_err(|e| format!("创建索引目录失败: {}", e))?;
             }
-            dm.download_file_if_needed(
+            download_manager.download_file_if_needed(
                 &index.url,
                 &dest,
                 index.sha1.as_deref(),
                 Some(index.size),
                 &None,
-                Some(&cancel_token),
+                Some(cancel_token),
             )
             .await?;
             log_info!("已下载资源索引: {}", index.path);
@@ -411,13 +434,13 @@ pub async fn download(
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent).map_err(|e| format!("创建日志配置目录失败: {}", e))?;
             }
-            dm.download_file_if_needed(
+            download_manager.download_file_if_needed(
                 &log_config.url,
                 &dest,
                 log_config.sha1.as_deref(),
                 Some(log_config.size),
                 &None,
-                Some(&cancel_token),
+                Some(cancel_token),
             )
             .await?;
             log_info!("已下载 log4j 配置: {}", log_config.path);
@@ -440,8 +463,8 @@ pub async fn download(
 
         tracker.set_phase("validating");
         match crate::game::validator::validate_game_integrity(
-            app_context.inner(),
-            game_manager.inner(),
+            app_context,
+            game_manager,
             &game_name,
             false,
         ) {
@@ -476,7 +499,7 @@ pub async fn download(
                 "download-complete",
                 serde_json::json!({
                     "game_name": &game_name,
-                    "version_id": &version_key,
+                    "version_id": version_key,
                     "status": "success"
                 }),
             )
@@ -496,7 +519,6 @@ pub async fn download(
     }
     .await;
 
-    dm.unregister_cancellation(&version_key);
     if cancel_token.is_cancelled() {
         if created_new_game {
             log_info!("下载已取消，清理新建游戏目录: {}", game_name);
@@ -511,6 +533,7 @@ pub async fn download(
 
     result
 }
+
 
 #[cfg(test)]
 mod tests {

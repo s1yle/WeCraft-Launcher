@@ -146,6 +146,11 @@ fn main() {
             "get_installed_modrinth_mods",
             "install_modrinth_version",
             "cancel_modrinth_install",
+            "get_modrinth_pack_versions",
+            "inspect_local_modpack",
+            "install_modrinth_pack_from_version",
+            "install_local_modpack",
+            "cancel_modrinth_pack_install",
         ]),
     ))
     .unwrap();

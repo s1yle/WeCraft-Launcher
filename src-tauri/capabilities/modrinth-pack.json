@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "modrinth-pack",
+  "description": "Allows searching, inspecting and installing Modrinth modpacks as isolated instances",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-get-modrinth-pack-versions",
+    "allow-inspect-local-modpack",
+    "allow-install-modrinth-pack-from-version",
+    "allow-install-local-modpack",
+    "allow-cancel-modrinth-pack-install"
+  ]
+}

@@ -570,5 +570,37 @@
     "appearanceDesc": "配置窗口外观和显示参数",
     "download": "下载",
     "downloadDesc": "配置下载源和并发参数"
-  }
+  },
+    "modrinthPack": {
+      "pageTitle": "整合包下载与导入",
+      "pageSubtitle": "在线搜索 Modrinth 整合包一键安装为独立实例，或导入本地 .mrpack 文件",
+      "importLocalBtn": "导入本地整合包",
+      "pickLocalTitle": "选择本地整合包 (.mrpack / .zip)",
+      "guidePanelTitle": "安装说明",
+      "guideIsolated": "整合包始终安装为全新的独立实例，不会覆盖你现有的任何游戏存档与配置。",
+      "guideRollback": "所有文件先下载到临时目录并通过 SHA-512/SHA-1 校验，再写入实例；取消或失败会自动回滚并清理新建实例。",
+      "guideLoaders": "当前自动安装支持原版（Vanilla）与 Fabric 加载器；Forge / NeoForge / Quilt 整合包会给出明确提示而不会静默装成原版。",
+      "resultsPanelTitle": "整合包列表",
+      "searchHint": "输入整合包名称或简介，留空则按所选排序浏览热门整合包",
+      "searchPlaceholder": "搜索整合包，例如 Fabulously Optimized、Better MC...",
+      "noResultsTitle": "没有找到匹配的整合包",
+      "noResultsDesc": "尝试更换关键词，或放宽游戏版本与加载器筛选条件",
+      "noVersionsTitle": "暂无可下载的整合包版本",
+      "downloadsCount": "下载量 {{count}}",
+      "newInstanceTitle": "创建新实例并安装整合包",
+      "nameEmpty": "实例名称不能为空",
+      "nameNoOuterSpace": "实例名称首尾不能包含空格",
+      "nameInvalid": "名称不能包含 ..、首尾点号或 / \\ : * ? \" < > | 等非法字符，且长度不超过 80",
+      "nameExists": "同名实例已存在，请换一个名称",
+      "preparing": "正在准备整合包安装...",
+      "installStarted": "已开始安装整合包",
+      "installStartedHint": "将在后台创建新实例并下载校验模组与配置文件，进度显示在上方任务列表",
+      "installSuccess": "整合包安装完成",
+      "installFailed": "整合包安装失败",
+      "installCancelled": "已取消整合包安装",
+      "loadVersionsFailed": "获取整合包版本列表失败",
+      "noCompatibleVersion": "没有匹配当前游戏版本与加载器的整合包版本",
+      "localImportFailed": "导入本地整合包失败",
+      "localSummaryDetail": "整合包：{{name}} · MC {{mc}} · {{loader}} · {{files}} 个外部文件（预计下载 {{size}}），将安装为独立新实例"
+    }
 }
