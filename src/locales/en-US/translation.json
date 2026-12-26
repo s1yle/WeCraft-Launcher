@@ -110,6 +110,7 @@
     "downloadGame": "Game Download",
     "downloadModpack": "Modpack Download",
     "downloadMod": "Mods Download",
+    "downloadResource": "Resources",
     "settings": "Settings",
     "multiplayer": "Multiplayer",
     "feedback": "Feedback",
@@ -558,5 +559,31 @@
     "appearanceDesc": "Configure window appearance and display settings",
     "download": "Download",
     "downloadDesc": "Configure download source and concurrency settings"
-  }
+  },
+    "modrinthContent": {
+      "pageTitle": "Resource Packs & Shaders",
+      "pageSubtitle": "Search Modrinth resource packs and shaders, verify their hashes, and install them into the selected instance's resourcepacks / shaderpacks folder",
+      "configPanelTitle": "Target & Type",
+      "kindLabel": "Resource Type",
+      "kindResourcepack": "Resource Pack",
+      "kindShader": "Shader",
+      "shaderLoaderLabel": "Shader Loader",
+      "searchHint": "Enter a resource pack or shader name/keyword; leave blank to browse popular content by sort order",
+      "resourcepackSearchPlaceholder": "Search resource packs, e.g. Stay True, Fresh Animations...",
+      "shaderSearchPlaceholder": "Search shaders, e.g. Complementary, BSL...",
+      "installedCount": "{{total}} Modrinth resources installed in this instance",
+      "installedPanelTitle": "Installed Resources ({{total}})",
+      "resultsPanelTitle": "Results",
+      "noResultsTitle": "No matching {{kind}} found",
+      "noVersionsTitle": "No installable versions available",
+      "downloadsCount": "{{count}} downloads",
+      "installSuccess": "Installed",
+      "installFailed": "Installation failed",
+      "loadVersionsFailed": "Failed to load versions",
+      "uninstallBtn": "Uninstall",
+      "uninstallConfirmTitle": "Uninstall Resource",
+      "uninstallConfirmMsg": "Uninstall {{name}}? Its file will be deleted from the instance folder.",
+      "uninstallSuccess": "Uninstalled",
+      "uninstallFailed": "Uninstall failed"
+    }
 }

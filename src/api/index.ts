@@ -24,6 +24,8 @@ export * from "./download";
 export * from "./modloader";
 export * from "./modrinth";
 export * from "./types/modrinth";
+export * from "./modrinthContent";
+export * from "./types/modrinthContent";
 export * from "./game";
 export * from "./window";
 export * from "./config";

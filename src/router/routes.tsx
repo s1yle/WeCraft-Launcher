@@ -18,6 +18,7 @@ import {
   FileDown,
   UserPlus,
   SlidersHorizontal,
+  Palette,
 } from 'lucide-react';
 import { LayoutMode, RouteConfig, SidebarGroup, SidebarType, type SidebarMenuItem } from "./models";
 import { UserRole } from '@/stores/userRoleStore';
@@ -52,6 +53,7 @@ const GameList = lazy(() => import('../pages/Game/GameList'));
 const DownloadGame = lazy(() => import('../pages/Download/DownloadGame'));
 const DownloadModpack = lazy(() => import('../pages/Download/DownloadModpack'));
 const DownloadMods = lazy(() => import('../pages/Download/DownloadMods'));
+const DownloadResource = lazy(() => import('../pages/Download/DownloadResource'));
 const DownloadProgress = lazy(() => import('../pages/Download/DownloadProgress'));
 const VersionDetailWithInstall = lazy(() => import('../pages/Download/VersionDetailWithInstall'));
 const AppearanceSettings = lazy(() => import('../pages/Settings/AppearanceSettings'));
@@ -407,6 +409,18 @@ export const routes: RouteConfig[] = [
         menu: {
           id: 'download-mod',
           icon: <Puzzle className="w-4 h-4" />,
+        },
+      },
+      {
+        path: '/download/resource',
+        component: DownloadResource,
+        header: { type: SidebarType.SECONDARY, title: '资源下载', titleI18nKey: 'sidebar.downloadResource' },
+        sidebarGroup: SidebarGroup.GAME,
+        parentPath: '/',
+        ownSidebar: true,
+        menu: {
+          id: 'download-resource',
+          icon: <Palette className="w-4 h-4" />,
         },
       },
     ]

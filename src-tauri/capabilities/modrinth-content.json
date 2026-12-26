@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "modrinth-content",
+  "description": "Allows searching, installing and removing Modrinth resource packs and shaders for game instances",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-get-modrinth-content-versions",
+    "allow-install-modrinth-content",
+    "allow-get-installed-modrinth-content",
+    "allow-uninstall-modrinth-content"
+  ]
+}

@@ -29,7 +29,7 @@ static INSTALL_CANCELLATIONS: Lazy<Mutex<HashMap<String, CancellationToken>>> =
 static ICON_CACHE: Lazy<Arc<Mutex<HashMap<String, String>>>> =
     Lazy::new(|| Arc::new(Mutex::new(HashMap::new())));
 
-fn api_base() -> String {
+pub(crate) fn api_base() -> String {
     std::env::var("WECRAFT_MODRINTH_API_BASE")
         .ok()
         .map(|s| s.trim_end_matches('/').to_string())
@@ -37,7 +37,7 @@ fn api_base() -> String {
         .unwrap_or_else(|| DEFAULT_API_BASE.to_string())
 }
 
-fn http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
+pub(crate) fn http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(15))
@@ -426,7 +426,7 @@ fn sanitize_jar_filename(name: &str) -> Result<String, String> {
     Ok(name.to_string())
 }
 
-fn validate_game_name(name: &str) -> Result<(), String> {
+pub(crate) fn validate_game_name(name: &str) -> Result<(), String> {
     if name.is_empty()
         || name.trim() != name
         || name.starts_with('.')
@@ -663,7 +663,7 @@ async fn fetch_version_by_id(
     Ok(parse_version(raw))
 }
 
-async fn download_and_hash_file(
+pub(crate) async fn download_and_hash_file(
     client: &reqwest::Client,
     info: &ModrinthFileInfo,
     dest: &Path,

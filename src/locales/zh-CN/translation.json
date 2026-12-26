@@ -110,6 +110,7 @@
     "downloadGame": "游戏下载",
     "downloadModpack": "整合包下载",
     "downloadMod": "模组下载",
+    "downloadResource": "资源下载",
     "settings": "设置",
     "multiplayer": "多人联机",
     "feedback": "反馈",
@@ -558,5 +559,31 @@
     "appearanceDesc": "配置窗口外观和显示参数",
     "download": "下载",
     "downloadDesc": "配置下载源和并发参数"
-  }
+  },
+    "modrinthContent": {
+      "pageTitle": "资源下载（资源包 / 光影）",
+      "pageSubtitle": "在线搜索 Modrinth 资源包与光影，校验哈希后安装到指定实例的 resourcepacks / shaderpacks 目录",
+      "configPanelTitle": "安装目标与类型",
+      "kindLabel": "资源类型",
+      "kindResourcepack": "资源包",
+      "kindShader": "光影",
+      "shaderLoaderLabel": "光影加载器",
+      "searchHint": "输入资源包或光影名称/简介，留空则按所选排序浏览热门内容",
+      "resourcepackSearchPlaceholder": "搜索资源包，例如 Stay True、Fresh Animations...",
+      "shaderSearchPlaceholder": "搜索光影，例如 Complementary、BSL...",
+      "installedCount": "本实例已通过 Modrinth 安装 {{total}} 个资源",
+      "installedPanelTitle": "本实例已安装资源 ({{total}})",
+      "resultsPanelTitle": "搜索结果",
+      "noResultsTitle": "没有找到匹配的{{kind}}",
+      "noVersionsTitle": "暂无可安装的版本",
+      "downloadsCount": "下载量 {{count}}",
+      "installSuccess": "安装成功",
+      "installFailed": "安装失败",
+      "loadVersionsFailed": "获取版本列表失败",
+      "uninstallBtn": "卸载",
+      "uninstallConfirmTitle": "卸载资源",
+      "uninstallConfirmMsg": "确定要卸载 {{name}} 吗？对应文件将从实例目录中删除。",
+      "uninstallSuccess": "已卸载",
+      "uninstallFailed": "卸载失败"
+    }
 }
